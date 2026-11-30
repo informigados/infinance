@@ -1,5 +1,13 @@
 # Auditoria do INFinance
 
+## Reajustes, renovações e versão
+
+A migração v6 adiciona tabelas de reajustes e renovações. O reajuste vigora a partir da data escolhida e preserva recebíveis cancelados ou com histórico de pagamento, inclusive estornos. A renovação tem vínculo com o contrato anterior e gera recebíveis somente após ativação. As alterações são feitas em transações SQLite com chaves de idempotência.
+
+A versão exibida em Sobre vem de `package.json`, incluído no executável pelo spec. A suíte verifica a consistência com o changelog, o lockfile e a configuração do Inno Setup. Os instaladores serão gerados na preparação da release final.
+
+No Chromium, criei uma proposta, ativei o contrato, reajustei um recebível e ativei sua renovação. A listagem, os dois contratos e a página Sobre responderam corretamente em 320, 760 e 1440 px sem rolagem horizontal.
+
 ## Alertas e agenda
 
 Os alertas usam compromissos em aberto, limites por categoria e o saldo projetado já calculado pelo INFinance. Cada regra mostra período, valor, severidade e cálculo. O histórico guarda as ações, sua evidência e o identificador da conta que registrou a mudança.
@@ -15,10 +23,10 @@ Comparação com a revisão `933130e`, que já incluía contas com aprovação, 
 | Roadmap | Entregue nesta revisão | Cobertura pendente |
 | --- | --- | --- |
 | §3 e §4 · Integridade e isolamento | Migrações versionadas com backup verificado e rollback em caso de erro, autorização por espaço na URL, centavos para entradas e despesas, alíquota estimada por lançamento | Trilha completa de alterações, centros de custo, projetos, fornecedores e importação assistida de registros antigos para espaços |
-| §4 e §5 · Contas, cartões e caixa | Saldos BRL, transferências documentadas e estornáveis, cartão com fechamento, parcelas e baixa, contas a pagar e receber, liquidações parciais, projeção em 13 semanas e 12 meses | Calendário com lembretes, automação contínua de recorrências, conciliação entre espaços e indicadores de caixa livre e comprometido |
+| §4 e §5 · Contas, cartões e caixa | Saldos BRL, transferências documentadas e estornáveis, cartão com fechamento, parcelas e baixa, contas a pagar e receber, liquidações parciais, projeção em 13 semanas e 12 meses, agenda mensal exportável | Automação contínua de recorrências, conciliação entre espaços e indicadores de caixa livre e comprometido |
 | §5 · Orçamento e conciliação | Limites por categoria, pagamentos operacionais e extratos CSV e OFX bancário em BRL com prévia, deduplicação e retirada de lote. A associação usa conta, data e valor sem alterar o saldo | Correções OFX feitas pelo banco, reconciliação por múltiplas datas ou valores parciais e análise de sazonalidade |
 | §6 · Recuperação e dívidas | Registro de credor, principal, CET informado, garantias em texto e cotação de quitação separada do cronograma. Compromissos discriminam amortização e encargos. Simulador de antecipação com impacto na reserva | Comprovantes, importação de cronogramas, renegociação, avalanche, bola de neve e planos de crise persistidos |
-| §7 · Gestão comercial | Propostas avulsas ou mensais, ativação gera recebíveis, encerramento cancela vencimentos futuros sem baixa, e o painel de contratos compara contratado e recebido no mês | Reajustes, renovação, vínculo com cadastro de clientes, conversão, concentração e rentabilidade por cliente |
+| §7 · Gestão comercial | Propostas avulsas ou mensais, recebíveis na ativação, cancelamento de vencimentos futuros sem baixa ativa no encerramento, comparação mensal de contratado e recebido, reajustes por vigência e renovações vinculadas | Vínculo com cadastro de clientes, conversão, concentração e rentabilidade por cliente |
 | §8 · Fiscal | Estimativa decimal para o recorte de 2026, com referências no formulário. Bloqueio fora da competência e do limite do modelo. Testes do limiar do Fator R | Regras por vigência além do recorte, dados de início de atividade, segregação, retenções, controle de DAS, pró-labore, distribuição de lucros e integração oficial de NFS-e |
 | §9 · Patrimônio e metas | Metas vinculadas a reservas, avaliações datadas de ativos e passivos e simulação com aportes, inflação e retorno negativo | Carteiras com aportes e resgates reais, custos, liquidez, tributos e metas encadeadas |
 | §10 e §11 · Alertas, UX e relatórios | Alertas de orçamento excedido, vencimentos e projeção negativa com histórico, acompanhamento e agenda ICS. Relatórios e exportações respeitam o espaço. Telas testadas entre 320 e 1440 px | Ampliação das regras, notificações nativas, busca global, temas e auditoria WCAG completa |
@@ -34,11 +42,11 @@ Os 74 testes passaram. A suíte cobre isolamento, revogação de acesso, arredon
 
 Revisão de 30/11/2026, baseada no commit `c19deb2` de `origin/main`. O checkout partiu de `8076133` e recebeu `3133530` e `c19deb2` por fast-forward. As correções estão na branch `atualizacao/auditoria-desktop`.
 
-## Ambiente e arquitetura
+### Ambiente e arquitetura na auditoria inicial
 
 Windows 11 x64, Python 3.14 na auditoria inicial e Python 3.13 no ambiente limpo de build. Flask e Waitress, templates Jinja2, JavaScript e Tailwind compilado. O desktop usa PySide6/Qt WebEngine com um servidor HTTP local em porta dinâmica, origem restrita e perfil do navegador na memória. O SQLite tem usuários, clientes, serviços, entradas, despesas e configurações da empresa. Há FKs para cliente e serviço em entradas, índices para datas e referências, e WAL. O aplicativo usa HTML gerado no servidor e exportações em CSV, XLSX, TXT e PDF.
 
-## Requisitos e evidências
+### Requisitos e evidências da auditoria inicial
 
 | Roadmap | Estado | Código e evidência |
 | --- | --- | --- |
@@ -55,7 +63,7 @@ Windows 11 x64, Python 3.14 na auditoria inicial e Python 3.13 no ambiente limpo
 | §11 UX, acessibilidade e relatórios | Parcial | Menu móvel com foco, teclado e Escape, controle de rolagem dentro das tabelas, quatro formatos de exportação e proteção de campos de texto em planilhas. Temas, busca global, calendário, relatórios por espaço e avaliação completa WCAG permanecem pendentes. |
 | §12 Backup, distribuição e CI | Parcial | `core/database_backup.py`, `infinance.spec`, Inno Setup e matriz desktop. Restauração testada em SQLite fictício. Falta verificar interrupção durante a migração, criptografia opcional, atualização cruzada em instalações reais, execução da matriz em Linux/macOS e assinatura dos pacotes. |
 
-## Falhas observadas e correções
+### Falhas observadas e correções na auditoria inicial
 
 - A instalação padrão tinha credencial compartilhada. Novas instalações geram senha exclusiva. A migração troca a credencial pública antiga quando corresponde ao administrador inicial, preservando seu ID. Sessões emitidas pela versão anterior expiram com a atualização.
 - Registros marcados como pendentes ou parciais entravam nos indicadores de recebimento. Agora o painel e o relatório mensal usam entradas com estado `recebido`. Como a base atual não guarda o montante já pago para estados parciais, a entrada parcial fica fora do realizado até conclusão.
@@ -64,17 +72,10 @@ Windows 11 x64, Python 3.14 na auditoria inicial e Python 3.13 no ambiente limpo
 - `npm audit` apontou quatro avisos em dependências transitivas da compilação CSS. O lockfile foi atualizado e o audit subsequente retornou zero. O ambiente anterior também continha versões desatualizadas de Pillow e Werkzeug. As duas dependências foram fixadas em versões corrigidas e `pip-audit` retornou zero no ambiente limpo de build. O Bandit inicial sinalizou quatro construções de consulta com fragmentos estáticos e valores fornecidos como parâmetros, sem resultado de alta gravidade.
 - A versão original ignorava `INFINANCE_DATA_DIR` ao executar pelo código-fonte. O override agora se aplica aos dois modos de execução, e a suíte cria seus próprios usuários e bases em diretórios temporários.
 
-## Verificação
+### Verificação da auditoria inicial
 
 - `python -m unittest discover -s tests -q` e `python -m compileall -q app.py desktop.py core scripts`.
 - `npm ci`, `npm run build:css`, `npm audit` e `python -m pip_audit -r requirements.txt -r requirements-build.txt`.
 - Chromium Playwright em base fictícia. Treze rotas autenticadas com HTTP 200 em 320, 390, 768 e 1440 px, sem rolagem horizontal na página após o ajuste. Verificados foco e restauração de foco do menu por Escape, downloads CSV, XLSX, TXT, PDF, repetição de CSV e os dois formulários de planejamento.
 - PyInstaller e Inno Setup em Windows. Em instalação temporária, verifiquei o login na janela embutida, o atalho da área de trabalho e os controles de minimizar, maximizar e fechar. A desinstalação removeu o atalho e preservou o banco fictício.
 - O lançador `infinance.bat` respondeu com HTTP 200 na tela de login usando diretório temporário. Um PDF fictício de cinco páginas preservou todas as ocorrências de texto longo testadas dentro da largura disponível.
-
-## Continuação
-
-1. Modelar titularidade, espaços e contas, com autorização em consultas, formulários, exportações e backup. Migrar valores para centavos inteiros sem alterar os totais confirmados e cobrir cenários de transferência, estorno e cartão.
-2. Evoluir o motor fiscal com fontes oficiais por vigência e separar caixa, competência e apuração. Validar com os cenários de fronteira do roadmap antes de usar os resultados operacionalmente.
-3. Usar a nova base financeira para orçamento, recorrência, contas a pagar e receber, cartões e dívidas. Evoluir depois para contratos, patrimônio, reservas e investimentos.
-4. Executar a matriz desktop nativa, validar instalação e desinstalação por plataforma e preparar assinatura antes de distribuir uma versão pública.

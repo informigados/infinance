@@ -1,3 +1,5 @@
+import json
+import re
 import unittest
 from datetime import datetime
 
@@ -5,7 +7,10 @@ from tests.support import configure_test_data
 
 configure_test_data()
 
-from app import app, bootstrap_database, credential_tag, execute, fetch_one, get_user_by_username, month_to_date_range
+from app import (
+    APP_VERSION, SOURCE_DIR, app, bootstrap_database, credential_tag, execute, fetch_one,
+    get_user_by_username, month_to_date_range,
+)
 from werkzeug.security import generate_password_hash
 
 
@@ -95,6 +100,22 @@ class RoutesSmokeTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assert_route_ok(path)
+
+    def test_displayed_version_matches_changelog_and_packaging_metadata(self):
+        about = self.client.get('/about').get_data(as_text=True)
+        changelog = (SOURCE_DIR / 'CHANGELOG.md').read_text(encoding='utf-8')
+        readme = (SOURCE_DIR / 'README.md').read_text(encoding='utf-8')
+        installer = (SOURCE_DIR / 'installer' / 'INFinance.iss').read_text(encoding='utf-8')
+        lockfile = json.loads((SOURCE_DIR / 'package-lock.json').read_text(encoding='utf-8'))
+        self.assertIn(f'Versão {APP_VERSION}', about)
+        self.assertIn('/CHANGELOG.md', about)
+        current_heading = next(line for line in changelog.splitlines() if line.startswith('## '))
+        self.assertRegex(current_heading, rf'^## {re.escape(APP_VERSION)}\b')
+        self.assertIn(f'Versão atual do código **{APP_VERSION}', readme)
+        self.assertIn('](CHANGELOG.md)', readme)
+        self.assertIn(f'#define MyAppVersion "{APP_VERSION}"', installer)
+        self.assertEqual(lockfile['version'], APP_VERSION)
+        self.assertEqual(lockfile['packages']['']['version'], APP_VERSION)
 
     def test_favicon_route(self):
         response = self.client.get('/favicon.ico')

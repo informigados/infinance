@@ -5,7 +5,7 @@ from importlib.metadata import distributions
 from pathlib import Path
 
 root = Path(SPECPATH)
-datas = [(str(root / name), '.') for name in ('LICENSE', 'THIRD-PARTY.md')]
+datas = [(str(root / name), '.') for name in ('LICENSE', 'THIRD-PARTY.md', 'package.json')]
 datas += [(str(root / name), name) for name in ('templates', 'static')]
 datas.append((str(root / 'installer' / 'licenses'), 'licenses'))
 for package in distributions():

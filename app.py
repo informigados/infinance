@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import io
+import json
 import logging
 import os
 import re
@@ -61,6 +62,7 @@ except Exception:
 SOURCE_DIR = Path(__file__).resolve().parent
 IS_FROZEN = getattr(sys, 'frozen', False)
 BASE_DIR = Path(getattr(sys, '_MEIPASS', SOURCE_DIR)).resolve() if IS_FROZEN else SOURCE_DIR
+APP_VERSION = json.loads((BASE_DIR / 'package.json').read_text(encoding='utf-8'))['version']
 
 
 def resolve_data_dir() -> Path:
@@ -82,7 +84,7 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -1804,7 +1806,7 @@ def about() -> str:
         }
         for author in AUTHORS
     ]
-    return render_template('about.html', authors=authors)
+    return render_template('about.html', authors=authors, version=APP_VERSION)
 
 
 @app.route('/company', methods=['GET', 'POST'])

@@ -1,6 +1,15 @@
 # Histórico de alterações
 
-## Em desenvolvimento
+## 1.1.0 em desenvolvimento
+
+### Contratos e versão
+
+- Reajuste por vigência dos recebíveis válidos sem histórico de pagamento, com registro do novo valor e da quantidade de recebíveis alterados.
+- Renovação cria uma proposta vinculada ao contrato anterior. A ativação gera os novos recebíveis depois do último vencimento do contrato original.
+- Migração v6 com backup antes da criação do histórico de reajustes e dos vínculos de renovação.
+- A página Sobre exibe a versão usada pelo projeto e o README aponta para este histórico. A distribuição dos instaladores fica para a release final.
+
+### Evolução financeira e contas
 
 - Migração v5 com alertas financeiros, estados de acompanhamento, histórico por espaço e agenda mensal exportável em ICS.
 - Espaços PF e PJ com permissões, bases independentes e exportação por espaço.
@@ -14,7 +23,7 @@
 - Recuperação offline por código individual de uso único, com encerramento de sessões após redefinição.
 - Migração v2 preserva as contas existentes e prepara o cadastro de e-mail e código em Minha conta.
 
-## 1.1.0 · Prévia local de 30/11/2026
+### Prévia desktop de 30/11/2026
 
 - Nova janela desktop com controles nativos, identidade visual e salvamento de exportações por diálogo do sistema.
 - Senha inicial exclusiva, troca obrigatória de credenciais temporárias, invalidação de sessões após troca e limitação de tentativas de login.
@@ -24,3 +33,7 @@
 - Melhorias de foco, navegação por teclado, tabelas em telas estreitas e downloads repetidos.
 - Simulações locais de recuperação financeira e precificação com aritmética decimal.
 - Automação de build desktop para Windows x64, Ubuntu AMD64 e macOS Intel e Apple Silicon. Consulte o estado de validação em [AUDIT.md](AUDIT.md).
+
+## 1.0.0 · 31/03/2026
+
+- Lançamento inicial.

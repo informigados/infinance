@@ -6,7 +6,13 @@
   <h1 class="if-form-title">{{ contract.name }}</h1>
   <p>{{ contract.client_name }} · {{ {'proposal': 'Proposta', 'active': 'Ativado', 'ended': 'Encerrado'}[contract.state] }}</p>
   {% if contract.scope %}<p class="text-slate-300">{{ contract.scope }}</p>{% endif %}
-  <p class="text-sm text-slate-400">{{ contract.monthly_cents|reais|currency }} por vencimento · {{ contract.months }} vencimento(s) a partir de {{ contract.first_due_on }}</p>
+  <p class="text-sm text-slate-400">Valor original por vencimento de {{ contract.monthly_cents|reais|currency }} · {{ contract.months }} vencimento(s) a partir de {{ contract.first_due_on }}</p>
+  {% if previous %}
+  <p><a class="text-emerald-300 underline" href="{{ url_for('contract_detail', contract_id=previous.previous_id) }}">Ver contrato anterior</a></p>
+  {% endif %}
+  {% for renewal in renewals %}
+  <p><a class="text-emerald-300 underline" href="{{ url_for('contract_detail', contract_id=renewal.id) }}">Renovação a partir de {{ renewal.first_due_on }}</a> · {{ {'proposal': 'Proposta', 'active': 'Ativada', 'ended': 'Encerrada'}[renewal.state] }}</p>
+  {% endfor %}
   {% if can_write and contract.state != 'ended' %}
   <div class="flex flex-wrap gap-3">
     {% if contract.state == 'proposal' %}
@@ -28,6 +34,48 @@
     <li><a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=row.id) }}">{{ row.due_on }} · {{ row.amount_cents|reais|currency }}</a>{% if row.canceled_on %} · Cancelado{% endif %}</li>
     {% endfor %}
   </ul>
+  {% endif %}
+  {% if adjustments %}
+  <h2 class="text-lg font-semibold">Histórico de reajustes</h2>
+  <ul class="space-y-2">
+    {% for adjustment in adjustments %}
+    <li>Registrado em {{ adjustment.recorded_on }} · {{ adjustment.amount_cents|reais|currency }} a partir de {{ adjustment.effective_on }} · {{ adjustment.affected_count }} recebível(is)</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if can_write and contract.state == 'active' %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+    <h2 class="text-lg font-semibold">Reajustar recebíveis</h2>
+    <p class="text-sm text-slate-300">O novo valor vale a partir da vigência escolhida para recebíveis sem histórico de pagamento e ainda válidos.</p>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="adjust">
+      <input type="hidden" name="request_id" value="{{ adjustment_key }}">
+      <div><label for="effective-on" class="block text-sm mb-2">Vigência</label>
+        <input id="effective-on" name="effective_on" type="date" min="{{ today }}" value="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="adjustment-price" class="block text-sm mb-2">Novo valor por vencimento em reais</label>
+        <input id="adjustment-price" name="price" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <button type="submit" class="if-btn if-btn-primary">Aplicar reajuste</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if can_write and renewal_min %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+    <h2 class="text-lg font-semibold">Preparar renovação</h2>
+    <p class="text-sm text-slate-300">A proposta mantém o cliente e o escopo do contrato atual. Os recebíveis entram na projeção quando você ativar a renovação.</p>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="renew">
+      <input type="hidden" name="request_id" value="{{ renewal_key }}">
+      <div><label for="renewal-due" class="block text-sm mb-2">Primeiro vencimento da renovação</label>
+        <input id="renewal-due" name="due_on" type="date" min="{{ renewal_min }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="renewal-months" class="block text-sm mb-2">Quantidade de meses</label>
+        <input id="renewal-months" name="months" type="number" min="1" max="36" value="{{ contract.months }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="renewal-price" class="block text-sm mb-2">Valor por vencimento em reais</label>
+        <input id="renewal-price" name="price" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <button type="submit" class="if-btn if-btn-primary">Criar proposta de renovação</button>
+    </form>
+  </section>
   {% endif %}
 </section>
 {% endblock %}

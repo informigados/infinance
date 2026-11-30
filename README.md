@@ -1,6 +1,6 @@
 ﻿# 📊 INFinance
 
-Plataforma premium de controle **financeiro e fiscal** para agências e empresas brasileiras, com foco em operação real: entradas, despesas, relatórios, simulação tributária e gestão de DAS/Fator R.
+Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, despesas, orçamento, compromissos e estimativas tributárias para negócios brasileiros.
 
 [![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1.3-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
@@ -8,9 +8,11 @@ Plataforma premium de controle **financeiro e fiscal** para agências e empresas
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-CSS_Compilado-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![CI](https://github.com/INformigados/infinance/actions/workflows/ci.yml/badge.svg)](https://github.com/INformigados/infinance/actions/workflows/ci.yml)
 [![Exportações](https://img.shields.io/badge/Exportações-CSV%20%7C%20XLSX%20%7C%20TXT%20%7C%20PDF-0F766E)](#exportacoes-inteligentes)
-[![Status](https://img.shields.io/badge/Status-Produção-16A34A)](#visao-geral)
+[![Status](https://img.shields.io/badge/Status-Em%20desenvolvimento-D97706)](CHANGELOG.md)
 [![Licença](https://img.shields.io/badge/Licença-MIT-16A34A)](#licenca)
 [![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/infinance)
+
+Versão atual do código **1.1.0 em desenvolvimento**. Consulte o [histórico de alterações](CHANGELOG.md).
 
 ## 📚 Sumário
 
@@ -26,7 +28,7 @@ Plataforma premium de controle **financeiro e fiscal** para agências e empresas
 - [Exportações inteligentes](#exportacoes-inteligentes)
 - [Build de executável e instalador](#build-de-executavel-e-instalador)
 - [CI no GitHub Actions](#ci-no-github-actions)
-- [Roadmap imediato](#roadmap-imediato)
+- [Histórico de alterações](CHANGELOG.md)
 - [Contribuição e segurança](#contribuicao-e-seguranca)
 - [Aviso importante](#aviso-importante)
 
@@ -65,7 +67,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - Contas bancárias, dinheiro e reservas com saldo inicial, transferências e estornos.
 - Cartões com fechamento, compras parceladas e baixa de fatura. Compromissos com recorrência mensal, liquidação parcial e projeção de caixa.
 - Orçamento mensal por categoria, conciliação de CSV e OFX, metas de reserva e avaliações de patrimônio.
-- Propostas com ativação de contratos, cronograma de recebíveis e comparação entre contratado e recebido.
+- Propostas com ativação de contratos, cronograma de recebíveis, reajustes por vigência, renovações vinculadas e comparação entre contratado e recebido.
 - Cadastro de dívidas com credor, CET informado, cotação de quitação e cronograma de principal e encargos.
 - Alertas locais com acompanhamento e histórico, agenda de vencimentos e lembretes exportáveis em ICS.
 
@@ -131,11 +133,9 @@ Dependências Python:
 <a id="como-executar"></a>
 ## 🚀 Como executar
 
-### 1) Aplicativo desktop no Windows
+Os instaladores serão gerados e publicados como release no GitHub após a conclusão do roadmap.
 
-Execute `dist\installer\INFinance-Setup.exe`. O instalador cria uma entrada no menu Iniciar e oferece um atalho na área de trabalho. O aplicativo tem janela própria, com os controles nativos de minimizar, maximizar e fechar. A versão local de revisão não tem assinatura Authenticode.
-
-### 2) Executar pelo navegador no Windows
+### Executar pelo navegador no Windows
 
 ```bat
 infinance.bat
@@ -149,7 +149,7 @@ O script:
 - carrega/gera chave local;
 - inicia a aplicação e abre no navegador.
 
-### 3) Execução manual (PowerShell)
+### Execução manual (PowerShell)
 
 ```powershell
 python -m venv .venv
@@ -162,10 +162,8 @@ Aplicação padrão: `http://127.0.0.1:5000`
 
 ### Cadastro e recuperação de senha
 
-Para usar o novo fluxo agora, execute o INFinance pelo código-fonte atualizado. Um instalador precisa ser recompilado para incluir estas mudanças.
-
 1. Em uma instalação nova, abra o INFinance no próprio computador e selecione **Criar conta de administrador**. Informe e-mail, nome de usuário e uma senha de 12 a 128 caracteres. Guarde o código de recuperação exibido e entre com o nome de usuário e a senha escolhidos.
-2. Para adicionar outras pessoas, elas selecionam **Criar conta** na tela de login. O administrador confere a identidade de cada pessoa e libera o acesso em **Usuários → Aprovar conta**. O novo usuário começa como leitor, e o administrador pode ajustar seu perfil. As contas aprovadas compartilham a base financeira desta instalação.
+2. Para adicionar outras pessoas, elas selecionam **Criar conta** na tela de login. O administrador confere a identidade de cada pessoa e libera o acesso em **Usuários → Aprovar conta**. O novo usuário começa como leitor, e o administrador pode ajustar seu perfil na **Área compartilhada**. O acesso aos espaços privados depende das permissões concedidas pelo titular.
 3. Para recuperar o acesso, use **Esqueci minha senha** e informe o e-mail cadastrado e o código de recuperação. A troca encerra as sessões anteriores, invalida o código usado e mostra um novo código para guardar. A recuperação funciona offline. O e-mail identifica a conta e nenhum código é enviado por e-mail.
 4. Quem já tinha uma conta mantém o nome de usuário e a senha atuais. Em **Minha conta**, cadastre o e-mail, confirme a senha atual e gere um código de recuperação. Salvar um novo código invalida o anterior.
 
@@ -238,8 +236,7 @@ infinance/
 <a id="pagina-sobre"></a>
 ## 👤 Página Sobre
 
-A rota `/about` apresenta o propósito do projeto, pilares do produto e os autores.
-É uma área institucional para reforçar contexto, confiança e identidade do INFinance.
+A rota `/about` apresenta a versão do aplicativo, o histórico de alterações e os autores.
 
 <a id="exportacoes-inteligentes"></a>
 ## 📤 Exportações inteligentes 
@@ -252,6 +249,8 @@ O sistema exporta com filtro mensal (`?month=YYYY-MM`) nas rotas de export:
 
 <a id="build-de-executavel-e-instalador"></a>
 ## 🖥️ Build de executável e instalador
+
+As instruções desta seção são para preparar a distribuição desktop ao final do roadmap.
 
 ### Windows x64
 
@@ -278,7 +277,7 @@ A matriz [Instaladores desktop](.github/workflows/desktop.yml) prepara builds na
 | macOS instalado | `~/Library/Application Support/INFinance` |
 | Código-fonte | Raiz do projeto |
 
-Se você usava o código-fonte e quer manter os dados na versão instalada, encerre o sistema e faça uma cópia verificada de `infinance.db` para o diretório da instalação antes de abri-la. Preserve também o arquivo `.infinance.secret` em local privado.
+Para mover os dados entre o código-fonte e a versão instalada, encerre o sistema e copie o diretório de dados completo antes de abrir o destino. Preserve `infinance.db`, `espacos/` e `.infinance.secret` em local privado.
 
 ```powershell
 python scripts/backup_database.py "C:\origem\infinance.db" "C:\destino\infinance.db"
@@ -294,12 +293,13 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Em **Contas**, informe o saldo inicial e a data a partir da qual quer acompanhar os movimentos. Vincule as entradas recebidas e despesas já pagas às contas, sem relançar saldos que já estavam incluídos no valor inicial. Transferências dentro de um espaço só movem o saldo. Em **Saldos consolidados**, o titular consegue registrar transferências entre seus próprios espaços com natureza e referência.
 - Registre uma parcela ou previsão em **Compromissos**. Uma liquidação pode ser parcial e precisa indicar a conta. Use **Cartões** para registrar compras e baixar a fatura. Registre o mesmo pagamento uma vez, pela fatura ou pelo compromisso correspondente. **Contas** mostra os saldos registrados, **Compromissos** projeta valores em aberto e o **Relatório mensal** apresenta o resultado operacional legado e um quadro separado do caixa vinculado a contas.
 - Em **Orçamento**, compare o limite com despesas registradas e pagamentos operacionais da categoria. Em **Conciliação bancária**, use um CSV UTF-8 com referência estável por linha, data, descrição e valor com sinal, ou um OFX de uma única conta em BRL. Confira o lote e associe os movimentos de mesma data e valor. O OFX usa a referência bancária FITID para deduplicar. Importar ou retirar o lote altera só a conciliação. [Especificações OFX](https://financialdataexchange.org/about-fdx/ofx-work-group/)
-- Em **Contratos**, crie uma proposta e ative-a quando for aceita para gerar os recebíveis. Ao encerrar, os recebíveis futuros sem liquidação saem da projeção. Recebimentos já registrados ficam no histórico. Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos e registre principal e encargos em lançamentos distintos.
+- Em **Contratos**, ative uma proposta aceita para gerar os recebíveis. Use **Reajustar recebíveis** para informar o novo valor e a vigência a partir de hoje. O reajuste preserva os recebíveis anteriores à vigência, os cancelados e todos os que têm histórico de pagamento. **Preparar renovação** cria uma proposta vinculada com primeiro vencimento depois do último do contrato anterior. Ative essa proposta quando for aceita. Ao encerrar um contrato, os recebíveis futuros sem baixa ativa saem da projeção.
+- Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos e registre principal e encargos em lançamentos distintos.
 - Em **Patrimônio**, cadastre os ativos externos e as obrigações que ainda não estão representados nas contas. A avaliação mais recente de cada item compõe o patrimônio estimado. Uma meta por conta de reserva acompanha os fundos já existentes nessa conta.
 - Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta. O acompanhamento fica no histórico do espaço.
 - Em **Agenda de vencimentos**, consulte o mês ou baixe um arquivo ICS dos compromissos em aberto. O arquivo inclui lembretes para um dia antes. Importe-o em um calendário compatível para receber os lembretes. O arquivo é uma cópia do mês selecionado. Mudanças feitas depois no INFinance exigem uma nova exportação e conferência no calendário. [Padrão iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 
-A migração v5 acrescenta o histórico de alertas e os identificadores da agenda. Se a base vier de uma versão anterior à v4, a atualização também converte as entradas e despesas legadas em centavos. O backup antes da migração da base principal usa o nome `infinance-pre-v5-*.db`. Os espaços privados ficam em `espacos/` e os backups de migração usam o identificador do espaço no nome. Para backup completo após criar espaços, feche a aplicação e copie o diretório de dados inteiro. Restaure o conjunto da mesma cópia para preservar permissões e transferências entre espaços.
+A migração v6 acrescenta o histórico de reajustes e os vínculos de renovação. Bases anteriores à v5 também recebem o histórico de alertas e os identificadores da agenda. Bases anteriores à v4 passam pela conversão de entradas e despesas legadas em centavos. O backup antes da migração da base principal usa o nome `infinance-pre-v6-*.db`. Os espaços privados ficam em `espacos/` e os backups de migração usam o identificador do espaço no nome. Para um backup completo, feche a aplicação e copie o diretório de dados inteiro. Restaure o conjunto da mesma cópia para preservar permissões e transferências entre espaços.
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions
@@ -314,19 +314,6 @@ Workflow incluído em `.github/workflows/ci.yml` com:
 - cobertura adicional de RBAC e fluxo CRUD essencial em testes automatizados.
 - validação de endpoints de exportação com conferência de MIME e `Content-Disposition`.
 - testes dedicados para fluxo de autenticação (`login/logout`) e cálculos fiscais de borda.
-
-<a id="roadmap-imediato"></a>
-## 🛣️ Roadmap imediato 
-
-- Apuração fiscal por vigência, segregação de receitas, obrigações tributárias e integrações oficiais.
-- Renegociação de dívidas, anexos, reajuste e renovação de contratos, conciliação de diferenças e ampliação das regras de alerta.
-- Cobertura de auditoria financeira, acessibilidade, backup criptografado e distribuição nativa nas plataformas pendentes.
-
-## 📝 Registro de alterações
-
-### 31-03-2026 (1.0.0)
-
-- Lançamento inicial.
 
 <a id="contribuicao-e-seguranca"></a>
 ## 🤝 Contribuição e segurança

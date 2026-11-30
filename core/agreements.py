@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, timedelta
 from uuid import uuid4
 
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from core.cash import dated_value, request_key
 from core.commitments import plus_months
@@ -29,6 +29,26 @@ def install_schema(db):
         )
     ''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_contract_commitments ON contract_commitments(contract_id)')
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS contract_renewals (
+            renewal_id INTEGER PRIMARY KEY REFERENCES commercial_contracts(id),
+            previous_id INTEGER NOT NULL REFERENCES commercial_contracts(id)
+        )
+    ''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_contract_renewals_previous ON contract_renewals(previous_id)')
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS contract_adjustments (
+            id INTEGER PRIMARY KEY,
+            contract_id INTEGER NOT NULL REFERENCES commercial_contracts(id),
+            effective_on TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0),
+            affected_count INTEGER NOT NULL CHECK (affected_count > 0),
+            recorded_on TEXT NOT NULL,
+            actor_id INTEGER NOT NULL,
+            request_key TEXT NOT NULL UNIQUE
+        )
+    ''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_contract_adjustments ON contract_adjustments(contract_id, id)')
     db.execute('''
         CREATE TABLE IF NOT EXISTS debts (
             id INTEGER PRIMARY KEY,
@@ -74,9 +94,95 @@ def insert_commitment(db, label, kind, nature, category, competence, due_on, cen
     ''', (label, kind, nature, category, competence, due_on, cents, key, index, count)).lastrowid
 
 
-def contract_transition(db, contract_id, action, today):
-    db.execute('BEGIN IMMEDIATE')
-    item = get_record(db, 'commercial_contracts', contract_id)
+def contract_terms():
+    months = request.form.get('months', type=int)
+    price = to_cents(request.form.get('price', ''))
+    due_on = dated_value('due_on')
+    if months not in range(1, 37) or price <= 0:
+        raise ValueError('Informe um valor positivo e um prazo de 1 a 36 meses.')
+    try:
+        plus_months(date.fromisoformat(due_on), months - 1)
+    except ValueError:
+        raise ValueError('A última data do contrato está fora da faixa.') from None
+    return due_on, months, price
+
+
+def renewal_start(item, today):
+    last_due = plus_months(date.fromisoformat(item['first_due_on']), item['months'] - 1)
+    if last_due == date.max:
+        return None
+    return max(today, (last_due + timedelta(days=1)).isoformat())
+
+
+def was_activated(db, item):
+    return item['state'] == 'active' or (item['state'] == 'ended' and db.execute(
+        'SELECT 1 FROM contract_commitments WHERE contract_id = ?', (item['id'],)
+    ).fetchone() is not None)
+
+
+def contract_renewals(db, contract_id):
+    return db.execute('''
+        SELECT c.id, c.first_due_on, c.state,
+               EXISTS (SELECT 1 FROM contract_commitments cc WHERE cc.contract_id = c.id) AS was_activated
+        FROM contract_renewals r JOIN commercial_contracts c ON c.id = r.renewal_id
+        WHERE r.previous_id = ? ORDER BY c.id DESC
+    ''', (contract_id,)).fetchall()
+
+
+def renew_contract(db, item, today):
+    key = f'renewal:{item["id"]}:{request_key()}'
+    existing = db.execute('''
+        SELECT c.id FROM commercial_contracts c JOIN contract_renewals r ON r.renewal_id = c.id
+        WHERE c.request_key = ? AND r.previous_id = ?
+    ''', (key, item['id'])).fetchone()
+    if existing:
+        return existing['id']
+    if not was_activated(db, item):
+        raise ValueError('Ative a proposta antes de criar uma renovação.')
+    first_allowed = renewal_start(item, today)
+    due_on, months, price = contract_terms()
+    if first_allowed is None or due_on < first_allowed:
+        raise ValueError('A renovação deve começar após o último vencimento e a partir de hoje.')
+    if any(row['state'] != 'ended' or row['was_activated'] for row in contract_renewals(db, item['id'])):
+        raise ValueError('Já existe uma renovação para este contrato. Continue pelo registro vinculado.')
+    renewal_id = db.execute('''
+        INSERT INTO commercial_contracts (name, client_name, scope, first_due_on, months, monthly_cents, request_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ''', (item['name'], item['client_name'], item['scope'], due_on, months, price, key)).lastrowid
+    db.execute('INSERT INTO contract_renewals VALUES (?, ?)', (renewal_id, item['id']))
+    return renewal_id
+
+
+def adjust_contract(db, item, today):
+    key = f'{item["id"]}:{request_key()}'
+    if db.execute('SELECT 1 FROM contract_adjustments WHERE contract_id = ? AND request_key = ?',
+                  (item['id'], key)).fetchone():
+        return 'Reajuste já registrado.'
+    if item['state'] != 'active':
+        raise ValueError('Somente contratos ativados podem ser reajustados.')
+    effective_on = dated_value('effective_on')
+    amount = to_cents(request.form.get('price', ''))
+    if effective_on < today or amount <= 0:
+        raise ValueError('Informe um valor positivo e uma vigência a partir de hoje.')
+    change = db.execute('''
+        UPDATE commitments SET amount_cents = ?
+        WHERE id IN (SELECT commitment_id FROM contract_commitments WHERE contract_id = ?)
+          AND due_on >= ? AND amount_cents <> ?
+          AND NOT EXISTS (SELECT 1 FROM commitment_payments p WHERE p.commitment_id = commitments.id)
+          AND NOT EXISTS (SELECT 1 FROM commitment_cancellations x WHERE x.commitment_id = commitments.id)
+    ''', (amount, item['id'], effective_on, amount))
+    if not change.rowcount:
+        raise ValueError('Nenhum recebível elegível tem um valor diferente do informado.')
+    db.execute('''
+        INSERT INTO contract_adjustments
+            (contract_id, effective_on, amount_cents, affected_count, recorded_on, actor_id, request_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ''', (item['id'], effective_on, amount, change.rowcount, today, session['user_id'], key))
+    return f'Reajuste aplicado a {change.rowcount} recebível(is).'
+
+
+def contract_transition(db, item, action, today):
+    contract_id = item['id']
     if action == 'activate' and item['state'] == 'proposal':
         start = date.fromisoformat(item['first_due_on'])
         count = item['months']
@@ -141,15 +247,9 @@ def register_routes(app, get_db, parse_month, month_range):
                 name = request.form.get('name', '').strip()
                 client = request.form.get('client', '').strip()
                 scope = request.form.get('scope', '').strip()
-                months = request.form.get('months', type=int)
-                price = to_cents(request.form.get('price', ''))
-                due_on = dated_value('due_on')
-                if not 1 <= len(name) <= 80 or not 1 <= len(client) <= 100 or len(scope) > 500 or months not in range(1, 37) or not price:
-                    raise ValueError('Preencha cliente, nome, prazo e valor da proposta.')
-                try:
-                    plus_months(date.fromisoformat(due_on), months - 1)
-                except ValueError:
-                    raise ValueError('A última data do contrato está fora da faixa.') from None
+                due_on, months, price = contract_terms()
+                if not 1 <= len(name) <= 80 or not 1 <= len(client) <= 100 or len(scope) > 500:
+                    raise ValueError('Confira o nome, o cliente e o escopo da proposta.')
                 with db:
                     db.execute('''
                         INSERT INTO commercial_contracts (name, client_name, scope, first_due_on, months, monthly_cents, request_key)
@@ -181,22 +281,44 @@ def register_routes(app, get_db, parse_month, month_range):
     @app.route('/contratos/<int:contract_id>', methods=['GET', 'POST'])
     def contract_detail(contract_id):
         db = get_db()
-        contract = get_record(db, 'commercial_contracts', contract_id)
+        today = date.today().isoformat()
         if request.method == 'POST':
+            action = request.form.get('action')
+            destination = contract_id
             try:
                 with db:
-                    message = contract_transition(db, contract_id, request.form.get('action'), date.today().isoformat())
+                    db.execute('BEGIN IMMEDIATE')
+                    contract = get_record(db, 'commercial_contracts', contract_id)
+                    if action == 'adjust':
+                        message = adjust_contract(db, contract, today)
+                    elif action == 'renew':
+                        destination = renew_contract(db, contract, today)
+                        message = 'Proposta de renovação pronta para revisão e ativação.'
+                    else:
+                        message = contract_transition(db, contract, action, today)
                 flash(message, 'success')
             except ValueError as exc:
                 flash(str(exc), 'error')
-            return redirect(url_for('contract_detail', contract_id=contract_id))
+            return redirect(url_for('contract_detail', contract_id=destination))
+        contract = get_record(db, 'commercial_contracts', contract_id)
         rows = db.execute('''
             SELECT c.id, c.due_on, c.amount_cents, x.canceled_on
             FROM contract_commitments cc JOIN commitments c ON c.id = cc.commitment_id
             LEFT JOIN commitment_cancellations x ON x.commitment_id = c.id
             WHERE cc.contract_id = ? ORDER BY c.due_on, c.id
         ''', (contract_id,)).fetchall()
-        return render_template('contract_detail.html', contract=contract, rows=rows)
+        adjustments = db.execute('SELECT * FROM contract_adjustments WHERE contract_id = ? ORDER BY id DESC',
+                                 (contract_id,)).fetchall()
+        previous = db.execute('SELECT previous_id FROM contract_renewals WHERE renewal_id = ?',
+                              (contract_id,)).fetchone()
+        renewals = contract_renewals(db, contract_id)
+        can_renew = was_activated(db, contract) and not any(
+            row['state'] != 'ended' or row['was_activated'] for row in renewals
+        )
+        return render_template('contract_detail.html', contract=contract, rows=rows, adjustments=adjustments,
+                               previous=previous, renewals=renewals, today=today,
+                               renewal_min=renewal_start(contract, today) if can_renew else None,
+                               adjustment_key=uuid4().hex, renewal_key=uuid4().hex)
 
     @app.route('/dividas', methods=['GET', 'POST'])
     def debts():

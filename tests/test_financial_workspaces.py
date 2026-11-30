@@ -328,6 +328,69 @@ class FinancialWorkspaces(unittest.TestCase):
         report = self.admin.get(root + '/export/monthly.csv').get_data(as_text=True)
         self.assertIn('Recebimentos operacionais,50.0', report)
 
+    def test_contract_adjustment_and_renewal_preserve_prior_receivables(self):
+        root = self.space('Revisão comercial', 'PJ')
+        contracts = root + '/contratos'
+        detail = contracts + '/1'
+        start = date.today().replace(day=1)
+        dates = [finance.agreements.plus_months(start, i).isoformat() for i in range(5)]
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='0', opened_on=self.today)
+        self.post(self.admin, contracts, name='Contrato de teste', client='Cliente fictício',
+                  months='4', price='100', due_on=dates[0], request_id=uuid4().hex)
+        self.post(self.admin, detail, action='activate')
+        self.post(self.admin, root + '/compromissos/2', cash_account_id='1', amount='50',
+                  paid_on=self.today, request_id=uuid4().hex)
+        self.post(self.admin, root + '/compromissos/3', cash_account_id='1', amount='100',
+                  paid_on=self.today, request_id=uuid4().hex)
+        self.post(self.admin, root + '/compromissos/3/pagamentos/2/estornar')
+        member_route = '/espacos/' + root.rsplit('/', 1)[-1] + '/membros'
+        self.post(self.admin, member_route, username='auditor', role='viewer')
+        adjustment = dict(action='adjust', effective_on=dates[1], price='120.45', request_id=uuid4().hex)
+        self.assertEqual(self.post(self.viewer, detail, **adjustment).location, root + '/')
+        for _ in range(2):
+            self.post(self.admin, detail, **adjustment)
+        page = self.viewer.get(detail).get_data(as_text=True)
+        self.assertIn('Histórico de reajustes', page)
+        self.assertNotIn('Aplicar reajuste', page)
+        with self.open_space_database(root) as db:
+            self.assertEqual([row[0] for row in db.execute('SELECT amount_cents FROM commitments ORDER BY id')],
+                             [10000, 10000, 10000, 12045])
+            event, = db.execute('SELECT amount_cents, affected_count FROM contract_adjustments')
+            self.assertEqual(tuple(event), (12045, 1))
+            self.assertIsNotNone(db.execute('SELECT reversed_on FROM commitment_payments WHERE id=2').fetchone()[0])
+        self.assertIn('R$ 120,45', self.admin.get(contracts + '?month=' + dates[3][:7]).get_data(as_text=True))
+
+        renewal = dict(action='renew', months='2', price='130', request_id=uuid4().hex)
+        self.assertEqual(self.post(self.admin, detail, due_on=dates[3], **renewal).location, detail)
+        self.assertEqual(self.post(self.viewer, detail, due_on=dates[4], **renewal).location, root + '/')
+        for _ in range(2):
+            self.assertEqual(self.post(self.admin, detail, due_on=dates[4], **renewal).location, contracts + '/2')
+        self.assertEqual(self.post(self.admin, detail, due_on=dates[4], **{**renewal, 'request_id': uuid4().hex}).location, detail)
+        self.assertIn('Ver contrato anterior', self.admin.get(contracts + '/2').get_data(as_text=True))
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commercial_contracts').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], 4)
+        self.post(self.admin, contracts + '/2', action='activate')
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], 6)
+        self.assertIn('R$ 130,00', self.admin.get(contracts + '?month=' + dates[4][:7]).get_data(as_text=True))
+
+    def test_opening_v5_workspace_preserves_contracts_and_creates_upgrade_backup(self):
+        root = self.space('Contratos legados', 'PJ')
+        self.post(self.admin, root + '/contratos', name='Contrato legado', client='Cliente',
+                  months='1', price='100', due_on=self.today, request_id=uuid4().hex)
+        with self.open_space_database(root) as db, db:
+            db.execute('DROP TABLE contract_renewals')
+            db.execute('DROP TABLE contract_adjustments')
+            db.execute('PRAGMA user_version = 5')
+        self.assertIn('Contrato legado', self.admin.get(root + '/contratos/1').get_data(as_text=True))
+        workspace_id = root.rsplit('/', 1)[-1]
+        backup, = (self.database.parent / 'espacos').glob(f'{workspace_id}-pre-v{finance.SCHEMA_VERSION}-*.db')
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 5)
+            self.assertEqual(db.execute('SELECT monthly_cents FROM commercial_contracts').fetchone()[0], 10000)
+
     def test_debt_separates_payoff_quote_from_schedule_and_principal_from_expense(self):
         root = self.space('Dívidas de teste', 'PF')
         self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
@@ -388,7 +451,7 @@ CHARSET:1252
         self.post(self.admin, root + '/contas', action='account', name='Conta', kind='bank',
                   opening='43.21', opened_on=self.today)
         with self.open_space_database(root) as db, db:
-            for table in ('contract_commitments', 'debt_commitments', 'commercial_contracts',
+            for table in ('contract_renewals', 'contract_adjustments', 'contract_commitments', 'debt_commitments', 'commercial_contracts',
                           'debts', 'commitment_cancellations'):
                 db.execute(f'DROP TABLE {table}')
             db.execute('PRAGMA user_version = 3')
