@@ -7,7 +7,7 @@
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="if-form-title">Relatório mensal</h1>
-        <p class="if-form-subtitle">Consolidado de entradas, impostos, despesas e resultado operacional.</p>
+        <p class="if-form-subtitle">Consolidado de receitas recebidas, tributos estimados, despesas e resultado operacional.</p>
       </div>
       <form method="get" class="flex items-end gap-2 flex-wrap">
         <div>
@@ -49,9 +49,9 @@
   </section>
 
   <section class="grid lg:grid-cols-2 gap-6">
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <h2 class="text-xl font-semibold">Entradas do mês</h2>
-      <div class="overflow-x-auto mt-4">
+    <div class="min-w-0 rounded-3xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="text-xl font-semibold">Entradas recebidas no mês</h2>
+      <div class="overflow-x-auto mt-4" tabindex="0" role="region" aria-label="Tabela de entradas recebidas">
         <table class="w-full text-sm min-w-[620px]">
           <thead>
             <tr class="text-left text-slate-400 border-b border-slate-800">
@@ -77,9 +77,9 @@
       </div>
     </div>
 
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
+    <div class="min-w-0 rounded-3xl bg-slate-900 border border-slate-800 p-5">
       <h2 class="text-xl font-semibold">Despesas do mês</h2>
-      <div class="overflow-x-auto mt-4">
+      <div class="overflow-x-auto mt-4" tabindex="0" role="region" aria-label="Tabela de despesas">
         <table class="w-full text-sm min-w-[620px]">
           <thead>
             <tr class="text-left text-slate-400 border-b border-slate-800">

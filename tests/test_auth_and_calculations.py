@@ -9,6 +9,9 @@ import uuid
 from typing import Any
 from math import isfinite, isinf, isnan
 from datetime import datetime, timezone
+from tests.support import configure_test_data
+
+configure_test_data()
 
 from app import (
     CSRF_EXPIRED_MESSAGE as APP_CSRF_EXPIRED_MESSAGE,
@@ -454,6 +457,9 @@ class AuthAndCalculationsTest(unittest.TestCase):
         login_response = self.login_with_valid_credentials(csrf_token)
         self.assertEqual(login_response.status_code, 302)
 
+        self.client.get('/')
+        with self.client.session_transaction() as sess:
+            csrf_token = sess['_csrf_token']
         logout_response = self.client.post(
             '/logout',
             data={'_csrf_token': csrf_token},

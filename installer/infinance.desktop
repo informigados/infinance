@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=INFinance
+Comment=Controle financeiro e fiscal
+Exec=/opt/infinance/INFinance
+Icon=infinance
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=INFinance

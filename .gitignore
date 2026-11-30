@@ -2,6 +2,13 @@
 # Segredos e ambiente local
 # =========================
 .infinance.secret
+.infinance-setup
+.desktop.lock
+.playwright-cli/
+output/playwright/
+installer/infinance.png
+installer/infinance.ico
+installer/infinance.icns
 .env
 .env.*
 !.env.example

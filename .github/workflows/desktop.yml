@@ -1,0 +1,80 @@
+name: Instaladores desktop
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: windows-x64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: macos-15-intel
+            target: macos-x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - shell: bash
+        run: |
+          npm ci
+          npm run build:css
+          npm audit --audit-level=moderate
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-build.txt
+          python -m unittest discover -s tests -q
+          python scripts/build_icons.py
+          python -m PyInstaller --noconfirm infinance.spec
+      - name: Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path -LiteralPath $inno)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Inno Setup.' }
+          }
+          $env:INFINANCE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'infinance-smoke'
+          $test = Start-Process -FilePath './dist/INFinance/INFinance.exe' -ArgumentList '--smoke-test' -PassThru -Wait -WindowStyle Hidden
+          if ($test.ExitCode -ne 0) { throw "Falha no smoke test: $($test.ExitCode)" }
+          ./scripts/build_installer.ps1
+      - name: Linux
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/build_deb.sh
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ./dist/installer/*.deb
+          INFINANCE_DATA_DIR="$(mktemp -d)" xvfb-run -a /opt/infinance/INFinance --smoke-test
+      - name: macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist/installer
+          stage="$(mktemp -d)"
+          ditto dist/INFinance.app "$stage/INFinance.app"
+          ln -s /Applications "$stage/Applications"
+          INFINANCE_DATA_DIR="$(mktemp -d)" "$stage/INFinance.app/Contents/MacOS/INFinance" --smoke-test
+          hdiutil create -volname INFinance -srcfolder "$stage" -format UDZO "dist/installer/INFinance-${{ matrix.target }}.dmg"
+      - name: SHA-256
+        shell: bash
+        run: |
+          cd dist/installer
+          python -c "import hashlib, pathlib; paths = sorted(p for p in pathlib.Path('.').iterdir() if p.suffix in ('.exe', '.deb', '.dmg')); assert paths; pathlib.Path('SHA256SUMS.txt').write_text(''.join(f'{hashlib.file_digest(p.open(\"rb\"), \"sha256\").hexdigest()}  {p.name}\n' for p in paths), encoding='ascii')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: INFinance-${{ matrix.target }}
+          path: dist/installer/
+          if-no-files-found: error

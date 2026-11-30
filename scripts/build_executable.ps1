@@ -22,7 +22,7 @@ function Resolve-NpmCmd {
     $candidates = @(
         "npm.cmd",
         "$env:ProgramFiles\nodejs\npm.cmd",
-        "$env:ProgramFiles(x86)\nodejs\npm.cmd"
+        "${env:ProgramFiles(x86)}\nodejs\npm.cmd"
     )
     foreach ($candidate in $candidates) {
         if (-not [string]::IsNullOrWhiteSpace($candidate)) {
@@ -54,9 +54,7 @@ if ([string]::IsNullOrWhiteSpace($PythonExe)) {
 }
 
 if ($Clean) {
-    Write-Host "==> Limpando artefatos anteriores (build/dist)"
-    Remove-Item -LiteralPath "build" -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath "dist" -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "==> Ignorando o cache de builds anteriores"
 }
 
 $npmCmd = Resolve-NpmCmd
@@ -69,8 +67,11 @@ $env:npm_config_cache = Join-Path (Get-Location) ".npm-cache"
 Invoke-Checked -FilePath $npmCmd -Arguments @("ci")
 Invoke-Checked -FilePath $npmCmd -Arguments @("run", "build:css")
 
-Invoke-Checked -FilePath $PythonExe -Arguments @("-m", "pip", "install", "-r", "requirements.txt", "-r", "requirements-build.txt")
-Invoke-Checked -FilePath $PythonExe -Arguments @("-m", "PyInstaller", "--noconfirm", "--clean", "infinance.spec")
+Invoke-Checked -FilePath $PythonExe -Arguments @("-m", "pip", "install", "--upgrade", "--upgrade-strategy", "eager", "-r", "requirements.txt", "-r", "requirements-build.txt")
+Invoke-Checked -FilePath $PythonExe -Arguments @("scripts/build_icons.py")
+$pyInstallerArgs = @("-m", "PyInstaller", "--noconfirm")
+if ($Clean) { $pyInstallerArgs += "--clean" }
+Invoke-Checked -FilePath $PythonExe -Arguments ($pyInstallerArgs + "infinance.spec")
 
 if (-not (Test-Path -LiteralPath "dist\INFinance\INFinance.exe")) {
     throw "Build concluido sem gerar dist\INFinance\INFinance.exe"

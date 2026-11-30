@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import logging
 import os
@@ -9,17 +10,24 @@ import secrets
 import sqlite3
 import sys
 import threading
+import time
+import webbrowser
+from collections import OrderedDict
 from collections.abc import Iterable
 from contextlib import closing
 from datetime import datetime, timedelta
+from decimal import Decimal
 from functools import wraps
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, flash, g, has_app_context, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, Response, flash, g, redirect, render_template, request, send_file, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from core.access_control import VALID_ROLES, has_permission
+from core.database_backup import backup_database
+from core.planning import parse_number, recovery_scenario, service_price
 
 try:
     from openpyxl import Workbook
@@ -31,6 +39,7 @@ try:
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.pdfgen import canvas
+    from reportlab.lib.utils import simpleSplit
 except Exception:
     A4 = None
     pdfmetrics = None
@@ -38,9 +47,9 @@ except Exception:
     canvas = None
 
 try:
-    from waitress import serve as waitress_serve
+    from waitress import create_server as create_waitress_server
 except Exception:
-    waitress_serve = None
+    create_waitress_server = None
 
 SOURCE_DIR = Path(__file__).resolve().parent
 IS_FROZEN = getattr(sys, 'frozen', False)
@@ -48,27 +57,29 @@ BASE_DIR = Path(getattr(sys, '_MEIPASS', SOURCE_DIR)).resolve() if IS_FROZEN els
 
 
 def resolve_data_dir() -> Path:
-    if not IS_FROZEN:
-        return SOURCE_DIR
-
     explicit = (os.getenv('INFINANCE_DATA_DIR') or '').strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
-
-    local_app_data = (os.getenv('LOCALAPPDATA') or '').strip()
-    if local_app_data:
-        return Path(local_app_data).resolve() / 'INFinance'
-
-    return Path(sys.executable).resolve().parent
+    if not IS_FROZEN:
+        return SOURCE_DIR
+    if sys.platform == 'win32':
+        return Path(os.getenv('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local') / 'INFinance'
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library' / 'Application Support' / 'INFinance'
+    return Path(os.getenv('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'infinance'
 
 
 DATA_DIR = resolve_data_dir()
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
 DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
+SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
+SCHEMA_VERSION = 1
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
+_LOGIN_LOCK = threading.Lock()
+_LOGIN_ATTEMPTS: OrderedDict[str, tuple[float, int]] = OrderedDict()
 
 AUTHORS = [
     {
@@ -104,6 +115,7 @@ POST_LOGIN_ENDPOINTS = {
     'simulator',
     'das_advanced',
     'monthly_report',
+    'planning',
     'users',
 }
 POST_LOGIN_SESSION_KEY = '_post_login_endpoint'
@@ -115,7 +127,7 @@ ADMIN_ENDPOINTS = {
 }
 
 WRITE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
-WRITE_EXEMPT_ENDPOINTS = {'logout'}
+WRITE_EXEMPT_ENDPOINTS = {'logout', 'change_password', 'simulator', 'das_advanced', 'planning'}
 CLIENTS_PER_PAGE = 12
 SERVICES_PER_PAGE = 12
 TRANSACTIONS_PER_PAGE = 20
@@ -136,7 +148,9 @@ def resolve_secret_key() -> str:
     # Fallback seguro para execução local com persistência em arquivo.
     generated = secrets.token_hex(32)
     try:
-        SECRET_FILE.write_text(generated, encoding='utf-8')
+        with open(SECRET_FILE, 'w', encoding='utf-8',
+                  opener=lambda path, flags: os.open(path, flags, 0o600)) as secret_file:
+            secret_file.write(generated)
     except OSError as exc:
         logging.getLogger(__name__).warning('Nao foi possivel persistir SECRET_FILE: %s', exc)
     return generated
@@ -150,8 +164,7 @@ def resolve_session_cookie_secure() -> bool:
         return False
 
     host_raw = (os.getenv('INFINANCE_HOST') or os.getenv('FLASK_RUN_HOST') or '127.0.0.1').strip().lower()
-    host = host_raw.split(':', 1)[0]
-    return host not in {'127.0.0.1', 'localhost', '::1'}
+    return host_raw not in {'127.0.0.1', 'localhost', '::1'}
 
 app = Flask(
     __name__,
@@ -163,6 +176,7 @@ app.config['DATABASE'] = str(DATABASE)
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = resolve_session_cookie_secure()
+app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
 
 SERVICE_TYPES = {
     'operacional': {'label': 'Operacional / Gestão / Suporte', 'default_rate': 0.06},
@@ -261,6 +275,7 @@ def get_db() -> sqlite3.Connection:
     if 'db' not in g:
         g.db = sqlite3.connect(app.config['DATABASE'])
         g.db.row_factory = sqlite3.Row
+        g.db.create_function('round_money', 1, lambda value: round(value, 2), deterministic=True)
         g.db.execute('PRAGMA foreign_keys = ON')
         g.db.execute('PRAGMA journal_mode = WAL')
         g.db.execute('PRAGMA synchronous = NORMAL')
@@ -287,17 +302,19 @@ def ensure_column(cur: sqlite3.Cursor, table: str, column: str, ddl: str) -> Non
 
 
 def init_db() -> None:
-    if not has_app_context():
-        with app.app_context():
-            init_db()
-        return
-
     db = get_db()
     with closing(db.cursor()) as cur:
-        cur.execute('PRAGMA journal_mode = WAL')
-        cur.execute('PRAGMA synchronous = NORMAL')
-        cur.executescript(
-            '''
+        cur.execute('BEGIN IMMEDIATE')
+        version = cur.execute('PRAGMA user_version').fetchone()[0]
+        if version > SCHEMA_VERSION:
+            raise RuntimeError('O banco foi criado por uma versão mais recente do INFinance.')
+        if version == SCHEMA_VERSION:
+            return
+        if cur.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchone():
+            database = Path(app.config['DATABASE'])
+            timestamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+            backup_database(database, database.with_name(f'infinance-pre-v1-{timestamp}.db'))
+        schema = '''
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT NOT NULL UNIQUE,
@@ -375,7 +392,8 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_transactions_service_id ON transactions(service_id);
             CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date_incurred);
             '''
-        )
+        for statement in schema.strip().rstrip(';').split(';'):
+            cur.execute(statement)
 
         ensure_column(cur, 'transactions', 'status', "TEXT NOT NULL DEFAULT 'recebido'")
         ensure_column(cur, 'transactions', 'invoice_number', 'TEXT')
@@ -385,18 +403,11 @@ def init_db() -> None:
         ensure_column(cur, 'services', 'annex', "TEXT NOT NULL DEFAULT 'III'")
         ensure_column(cur, 'services', 'factor_r_applicable', 'INTEGER NOT NULL DEFAULT 1')
 
-        db.commit()
+        seed_data(cur)
+        cur.execute('PRAGMA user_version = 1')
 
 
-def seed_data() -> None:
-    if not has_app_context():
-        with app.app_context():
-            seed_data()
-        return
-
-    db = get_db()
-    cur = db.cursor()
-
+def seed_data(cur: sqlite3.Cursor) -> None:
     user_count = cur.execute('SELECT COUNT(*) AS total FROM users').fetchone()['total']
     client_count = cur.execute('SELECT COUNT(*) AS total FROM clients').fetchone()['total']
     service_count = cur.execute('SELECT COUNT(*) AS total FROM services').fetchone()['total']
@@ -407,17 +418,30 @@ def seed_data() -> None:
     today = datetime.now().strftime('%Y-%m-%d')
 
     if user_count == 0:
-        admin_username = (os.getenv('INFINANCE_ADMIN_USER') or 'admin').strip() or 'admin'
-        admin_password = (os.getenv('INFINANCE_ADMIN_PASSWORD') or 'Admin@123').strip() or 'Admin@123'
-        must_change_password = 0 if os.getenv('INFINANCE_ADMIN_PASSWORD') else 1
+        admin_username = get_default_system_username()
+        admin_password = os.getenv('INFINANCE_ADMIN_PASSWORD')
+        must_change_password = not admin_password
+        if admin_password and (len(admin_password.strip()) < 12 or admin_password == 'Admin@123'):
+            raise ValueError('INFINANCE_ADMIN_PASSWORD deve ter pelo menos 12 caracteres e ser exclusiva.')
+        if not admin_password:
+            admin_password = write_setup_password(admin_username)
 
         cur.execute(
             '''INSERT INTO users (username, password_hash, role, must_change_password, created_at)
                VALUES (?, ?, 'admin', ?, ?)''',
             (admin_username, generate_password_hash(admin_password), must_change_password, now),
         )
+    elif (legacy_admin := cur.execute(
+        "SELECT id, username, password_hash FROM users WHERE role = 'admin' AND id = 1"
+    ).fetchone()) and check_password_hash(legacy_admin['password_hash'], 'Admin@123'):
+        password = write_setup_password(legacy_admin['username'])
+        cur.execute(
+            'UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?',
+            (generate_password_hash(password), legacy_admin['id']),
+        )
 
-    if client_count == 0:
+    demo = user_count == 0 and os.getenv('INFINANCE_DEMO') == '1'
+    if demo and client_count == 0:
         cur.executemany(
             'INSERT INTO clients (name, person_type, notes, created_at) VALUES (?, ?, ?, ?)',
             [
@@ -426,7 +450,7 @@ def seed_data() -> None:
             ],
         )
 
-    if service_count == 0:
+    if demo and service_count == 0:
         cur.executemany(
             '''INSERT INTO services (name, service_type, tax_rate, cnae, cnae_description, annex, factor_r_applicable, description_template, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
@@ -456,7 +480,7 @@ def seed_data() -> None:
             ],
         )
 
-    if expense_count == 0:
+    if demo and expense_count == 0:
         cur.executemany(
             '''INSERT INTO expenses (description, category, amount, date_incurred, is_fixed, notes, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?)''',
@@ -484,7 +508,12 @@ def seed_data() -> None:
             ),
         )
 
-    db.commit()
+def write_setup_password(username: str) -> str:
+    password = secrets.token_urlsafe(24)
+    with open(SETUP_PASSWORD_FILE, 'w', encoding='utf-8',
+              opener=lambda path, flags: os.open(path, flags, 0o600)) as credentials:
+        credentials.write(f'Usuário: {username}\nSenha temporária: {password}\n')
+    return password
 
 
 def fetch_all(query: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
@@ -545,7 +574,7 @@ def get_current_user() -> dict[str, Any] | None:
         return None
 
     row = get_user_by_id(int(user_id))
-    if row is None:
+    if row is None or session.get('credential_tag') != credential_tag(row['password_hash']):
         session.clear()
         g.current_user_cache = None
         return None
@@ -593,10 +622,15 @@ def asset_url(filename: str) -> str:
     return url_for('static', filename=filename, v=static_file_version(filename))
 
 
+def credential_tag(password_hash: str) -> str:
+    return hashlib.sha256(password_hash.encode()).hexdigest()
+
+
 def sign_in_user(user_row: sqlite3.Row) -> None:
     session['user_id'] = int(user_row['id'])
     session['username'] = user_row['username']
     session['role'] = user_row['role']
+    session['credential_tag'] = credential_tag(user_row['password_hash'])
     execute(
         'UPDATE users SET last_login_at = ? WHERE id = ?',
         (datetime.now().isoformat(timespec='seconds'), int(user_row['id'])),
@@ -604,8 +638,7 @@ def sign_in_user(user_row: sqlite3.Row) -> None:
 
 
 def sign_out_user() -> None:
-    for key in ('user_id', 'username', 'role'):
-        session.pop(key, None)
+    session.clear()
 
 
 def is_admin_user() -> bool:
@@ -630,9 +663,27 @@ def admin_required(view_function):
 
 def safe_float(value: Any, default: float | None = None) -> float | None:
     try:
-        return float(value)
+        number = float(value)
+        return number if isfinite(number) else default
     except (TypeError, ValueError):
         return default
+
+
+def form_amount(field: str, default: float | None = None) -> float | None:
+    raw = request.form.get(field, '').strip()
+    if not raw:
+        return default
+    amount = safe_float(raw)
+    return round(amount, 2) if amount is not None and 0 <= amount <= 999_999_999_999.99 else None
+
+
+def transaction_references_exist(client_id: int, service_id: int) -> bool:
+    if not (0 < client_id <= 2**63 - 1 and 0 < service_id <= 2**63 - 1):
+        return False
+    return fetch_one(
+        'SELECT 1 FROM clients WHERE id = ? AND EXISTS (SELECT 1 FROM services WHERE id = ?)',
+        (client_id, service_id),
+    ) is not None
 
 
 def normalize_percent_input(raw_value: str) -> float:
@@ -643,7 +694,7 @@ def normalize_percent_input(raw_value: str) -> float:
     if parsed < 0:
         return 0.0
     # O campo recebe percentual em escala humana: 6 => 6%.
-    return parsed / 100
+    return min(parsed, 100) / 100
 
 
 def parse_date_or_default(raw_value: str, default: str | None = None) -> str:
@@ -809,7 +860,7 @@ def calculate_das_advanced(
         annex = forced_annex
         uses_factor_r = forced_annex in {'III', 'V'} and annex_mode == 'III_V'
     elif annex_mode == 'III_V':
-        annex = 'III' if factor_r >= 0.28 else 'V'
+        annex = 'III' if Decimal(str(payroll_12m)) >= Decimal(str(rbt12)) * Decimal('0.28') else 'V'
         uses_factor_r = True
     else:
         annex = annex_mode if annex_mode in DAS_BRACKETS else 'III'
@@ -849,9 +900,11 @@ def get_transactions_filtered(
     limit: int | None = None,
     offset: int = 0,
     search: str | None = None,
+    *,
+    received_only: bool = False,
 ) -> list[dict[str, Any]]:
     params: list[Any] = []
-    where_clauses: list[str] = []
+    where_clauses = ["t.status = 'recebido'"] if received_only else []
 
     if month:
         month_range = month_to_date_range(month)
@@ -943,7 +996,7 @@ def count_transactions_filtered(month: str | None = None, search: str | None = N
 
 def summarize_transactions_sql(month: str | None = None) -> dict[str, float | int]:
     params: list[Any] = []
-    where_clauses: list[str] = []
+    where_clauses = ["t.status = 'recebido'"]
 
     if month:
         month_range = month_to_date_range(month)
@@ -954,11 +1007,12 @@ def summarize_transactions_sql(month: str | None = None) -> dict[str, float | in
 
     query = '''
         SELECT
-            COALESCE(SUM(t.amount), 0) AS gross_total,
-            COALESCE(SUM(CASE WHEN t.channel = 'PJ' AND t.invoice_issued = 1 THEN t.amount * s.tax_rate ELSE 0 END), 0) AS invoice_tax_total,
-            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN t.expected_pf_tax ELSE 0 END), 0) AS pf_tax_total,
-            COALESCE(SUM(CASE WHEN t.channel = 'PJ' THEN t.amount ELSE 0 END), 0) AS pj_total,
-            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN t.amount ELSE 0 END), 0) AS pf_total,
+            COALESCE(SUM(round_money(max(t.amount, 0))), 0) AS gross_total,
+            COALESCE(SUM(CASE WHEN t.channel = 'PJ' AND t.invoice_issued = 1
+                THEN round_money(round_money(max(t.amount, 0)) * max(s.tax_rate, 0)) ELSE 0 END), 0) AS invoice_tax_total,
+            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN round_money(max(t.expected_pf_tax, 0)) ELSE 0 END), 0) AS pf_tax_total,
+            COALESCE(SUM(CASE WHEN t.channel = 'PJ' THEN round_money(max(t.amount, 0)) ELSE 0 END), 0) AS pj_total,
+            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN round_money(max(t.amount, 0)) ELSE 0 END), 0) AS pf_total,
             COALESCE(SUM(CASE WHEN t.invoice_issued = 1 THEN 1 ELSE 0 END), 0) AS invoice_count
         FROM transactions t
         JOIN services s ON s.id = t.service_id
@@ -979,19 +1033,19 @@ def summarize_transactions_sql(month: str | None = None) -> dict[str, float | in
             'invoice_count': 0,
         }
 
-    gross_total = float(row['gross_total'] or 0.0)
-    invoice_tax_total = float(row['invoice_tax_total'] or 0.0)
-    pf_tax_total = float(row['pf_tax_total'] or 0.0)
-    total_tax_total = invoice_tax_total + pf_tax_total
-    net_total = gross_total - total_tax_total
+    gross_total = round(row['gross_total'], 2)
+    invoice_tax_total = round(row['invoice_tax_total'], 2)
+    pf_tax_total = round(row['pf_tax_total'], 2)
+    total_tax_total = round(invoice_tax_total + pf_tax_total, 2)
+    net_total = round(gross_total - total_tax_total, 2)
     return {
         'gross_total': gross_total,
         'net_total': net_total,
         'invoice_tax_total': invoice_tax_total,
         'pf_tax_total': pf_tax_total,
         'total_tax_total': total_tax_total,
-        'pj_total': float(row['pj_total'] or 0.0),
-        'pf_total': float(row['pf_total'] or 0.0),
+        'pj_total': round(row['pj_total'], 2),
+        'pf_total': round(row['pf_total'], 2),
         'invoice_count': int(row['invoice_count'] or 0),
     }
 
@@ -1096,12 +1150,12 @@ def summarize_expenses_total(month: str | None = None, search: str | None = None
 
 
 def build_monthly_report_data(month: str) -> dict[str, Any]:
-    transactions = get_transactions_filtered(month)
+    transactions = get_transactions_filtered(month, received_only=True)
     expenses = get_expenses_filtered(month)
 
     income_totals = summarize_transactions_sql(month)
-    expense_total = sum(float(row['amount']) for row in expenses)
-    profit_after_expenses = float(income_totals['net_total']) - expense_total
+    expense_total = round(sum(float(row['amount']) for row in expenses), 2)
+    profit_after_expenses = round(float(income_totals['net_total']) - expense_total, 2)
 
     by_category: dict[str, float] = {}
     for expense in expenses:
@@ -1153,7 +1207,18 @@ def build_monthly_insights(report_data: dict[str, Any]) -> list[str]:
 def csv_response(filename: str, rows: list[list[Any]]) -> Response:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerows(rows)
+    writer.writerows(
+        [
+            "'" + value
+            if isinstance(value, str) and (
+                value.startswith(('\t', '\r', '\n'))
+                or value.lstrip().startswith(('=', '+', '-', '@', '＝', '＋', '－', '＠'))
+            )
+            else value
+            for value in row
+        ]
+        for row in rows
+    )
     # BOM UTF-8 garante abertura correta no Excel (Windows) com acentuação.
     data = '\ufeff' + buffer.getvalue()
     response = Response(data, mimetype='text/csv; charset=utf-8')
@@ -1176,8 +1241,11 @@ def xlsx_response(filename: str, sheets: list[tuple[str, list[list[Any]]]]):
         else:
             ws = workbook.create_sheet(sheet_name)
 
-        for row in rows:
+        for row_number, row in enumerate(rows, start=1):
             ws.append(row)
+            for column, value in enumerate(row, start=1):
+                if isinstance(value, str):
+                    ws.cell(row=row_number, column=column).data_type = 's'
 
     output = io.BytesIO()
     workbook.save(output)
@@ -1228,17 +1296,31 @@ def pdf_response(filename: str, lines: list[str]):
     width, height = A4
     output = io.BytesIO()
     doc = canvas.Canvas(output, pagesize=A4)
-    doc.setFont(resolve_pdf_font(), 10)
+    font = resolve_pdf_font()
+    doc.setFont(font, 10)
     y = height - 40
 
     for raw_line in lines:
-        line = raw_line if raw_line else ' '
-        if y < 50:
-            doc.showPage()
-            doc.setFont(resolve_pdf_font(), 10)
-            y = height - 40
-        doc.drawString(40, y, line[:150])
-        y -= 16
+        for paragraph in raw_line.splitlines() or ['']:
+            for line in simpleSplit(paragraph, font, 10, width - 80) or ['']:
+                while pdfmetrics.stringWidth(line, font, 10) > width - 80:
+                    # Long identifiers may have no whitespace for simpleSplit.
+                    end = min(len(line), 100)
+                    while pdfmetrics.stringWidth(line[:end], font, 10) > width - 80:
+                        end -= 1
+                    if y < 50:
+                        doc.showPage()
+                        doc.setFont(font, 10)
+                        y = height - 40
+                    doc.drawString(40, y, line[:end])
+                    y -= 16
+                    line = line[end:]
+                if y < 50:
+                    doc.showPage()
+                    doc.setFont(font, 10)
+                    y = height - 40
+                doc.drawString(40, y, line)
+                y -= 16
 
     doc.save()
     output.seek(0)
@@ -1262,7 +1344,7 @@ def verify_csrf() -> Response | None:
 
     expected = session.get('_csrf_token')
     provided = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token')
-    if not expected or not provided or not secrets.compare_digest(expected, provided):
+    if not expected or not provided or not secrets.compare_digest(expected.encode(), provided.encode()):
         flash(CSRF_EXPIRED_MESSAGE, 'error')
         if request.endpoint == 'login':
             return redirect(url_for('login'))
@@ -1284,6 +1366,9 @@ def enforce_auth_and_permissions() -> Response | None:
         else:
             session.pop(POST_LOGIN_SESSION_KEY, None)
         return redirect(url_for('login'))
+
+    if user['must_change_password'] and endpoint not in {'change_password', 'logout'}:
+        return redirect(url_for('change_password'))
 
     if endpoint in ADMIN_ENDPOINTS and not has_permission(user['role'], 'admin'):
         flash('Acesso restrito a administradores.', 'error')
@@ -1319,6 +1404,8 @@ def set_security_headers(response: Response) -> Response:
     )
     if request.is_secure:
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    if request.endpoint not in {'static', 'favicon_legacy'}:
+        response.headers['Cache-Control'] = 'no-store'
     return response
 
 
@@ -1348,6 +1435,14 @@ def login() -> str:
         return redirect(url_for('dashboard'))
 
     if request.method == 'POST':
+        address = request.remote_addr or ''
+        retry_after = reserve_login_attempt(address)
+        if retry_after:
+            return Response(
+                'Muitas tentativas de acesso. Aguarde e tente novamente.',
+                status=429, headers={'Retry-After': str(retry_after)},
+                mimetype='text/plain',
+            )
         username = normalize_username(request.form.get('username', ''))
         password = request.form.get('password', '')
         user = get_user_by_username(username)
@@ -1356,13 +1451,60 @@ def login() -> str:
             flash('Credenciais inválidas.', 'error')
             return redirect(url_for('login'))
 
+        with _LOGIN_LOCK:
+            _LOGIN_ATTEMPTS.pop(address, None)
+        target = consume_post_login_target()
+        session.clear()
         sign_in_user(user)
         flash('Sessão iniciada com sucesso.', 'success')
         if user['must_change_password']:
-            flash('Seu usuário utiliza senha provisória. Altere-a na área de usuários.', 'error')
-        return redirect(consume_post_login_target())
+            return redirect(url_for('change_password'))
+        return redirect(target)
 
-    return render_template('login.html')
+    return render_template('login.html', setup_file=SETUP_PASSWORD_FILE if SETUP_PASSWORD_FILE.exists() else None)
+
+
+def reserve_login_attempt(address: str) -> int:
+    now = time.monotonic()
+    with _LOGIN_LOCK:
+        while _LOGIN_ATTEMPTS and next(iter(_LOGIN_ATTEMPTS.values()))[0] <= now:
+            _LOGIN_ATTEMPTS.popitem(last=False)
+        expires, attempts = _LOGIN_ATTEMPTS.get(address, (now + 60, 0))
+        if attempts >= 12:
+            return max(1, int(expires - now))
+        if not attempts and len(_LOGIN_ATTEMPTS) >= 4096:
+            return 60
+        _LOGIN_ATTEMPTS[address] = (expires, attempts + 1)
+    return 0
+
+
+@app.route('/account/password', methods=['GET', 'POST'])
+def change_password():
+    user = get_user_by_id(get_current_user()['id'])
+    if request.method == 'POST':
+        current = request.form.get('current_password', '')
+        password = request.form.get('password', '')
+        if not check_password_hash(user['password_hash'], current):
+            flash('A senha atual está incorreta.', 'error')
+        elif not 12 <= len(password) <= 128 or password == current:
+            flash('Escolha uma nova senha diferente, com 12 a 128 caracteres.', 'error')
+        else:
+            cursor = execute(
+                'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ? AND password_hash = ?',
+                (generate_password_hash(password), user['id'], user['password_hash']),
+            )
+            if not cursor.rowcount:
+                session.clear()
+                return redirect(url_for('login'))
+            if is_protected_system_user(user):
+                try:
+                    SETUP_PASSWORD_FILE.unlink(missing_ok=True)
+                except OSError:
+                    app.logger.warning('Não foi possível remover o arquivo de senha temporária.')
+            session.clear()
+            flash('Senha alterada. Entre novamente.', 'success')
+            return redirect(url_for('login'))
+    return render_template('change_password.html')
 
 
 @app.route('/logout', methods=['POST'])
@@ -1546,13 +1688,14 @@ def company_settings() -> str:
         legal_name = request.form.get('legal_name', '').strip()
         tax_regime = request.form.get('tax_regime', 'Simples Nacional').strip() or 'Simples Nacional'
         employees_count = request.form.get('employees_count', type=int)
-        payroll_monthly = request.form.get('payroll_monthly', type=float)
-        prolabore_monthly = request.form.get('prolabore_monthly', type=float)
+        payroll_monthly = form_amount('payroll_monthly', 0.0)
+        prolabore_monthly = form_amount('prolabore_monthly', 0.0)
         notes = request.form.get('notes', '').strip()
 
-        employees_count = max(employees_count or 0, 0)
-        payroll_monthly = max(payroll_monthly or 0.0, 0.0)
-        prolabore_monthly = max(prolabore_monthly or 0.0, 0.0)
+        employees_count = employees_count or 0
+        if not 0 <= employees_count <= 2**31 - 1 or payroll_monthly is None or prolabore_monthly is None:
+            flash('Informe valores válidos para funcionários, folha e pró-labore.', 'error')
+            return redirect(url_for('company_settings'))
 
         execute(
             '''UPDATE company_settings
@@ -1739,7 +1882,8 @@ def edit_service(service_id: int) -> str:
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
         service_type = request.form.get('service_type', row['service_type']).strip()
-        tax_rate = normalize_percent_input(request.form.get('tax_rate', str(row['tax_rate'])))
+        tax_rate_raw = request.form.get('tax_rate')
+        tax_rate = row['tax_rate'] if tax_rate_raw is None else normalize_percent_input(tax_rate_raw)
         cnae = request.form.get('cnae', '').strip()
         cnae_description = request.form.get('cnae_description', '').strip()
         annex = parse_annex(request.form.get('annex', row['annex'] if row['annex'] else 'III_V'), row['annex'] if row['annex'] else 'III_V')
@@ -1792,17 +1936,17 @@ def transactions() -> str:
     if request.method == 'POST':
         client_id = request.form.get('client_id', type=int)
         service_id = request.form.get('service_id', type=int)
-        amount = request.form.get('amount', type=float)
+        amount = form_amount('amount')
         channel = request.form.get('channel', 'PJ').strip().upper()
         invoice_issued = 1 if request.form.get('invoice_issued') == 'on' else 0
         invoice_number = request.form.get('invoice_number', '').strip()
         invoice_description = request.form.get('invoice_description', '').strip()
-        expected_pf_tax = request.form.get('expected_pf_tax', type=float) or 0.0
+        expected_pf_tax = form_amount('expected_pf_tax', 0.0)
         date_received = parse_date_or_default(request.form.get('date_received', ''))
         status = request.form.get('status', 'recebido').strip()
         notes = request.form.get('notes', '').strip()
 
-        if not client_id or not service_id or amount is None:
+        if not client_id or not service_id or amount is None or expected_pf_tax is None:
             flash('Preencha cliente, serviço e valor.', 'error')
             return redirect(url_for('transactions'))
 
@@ -1810,13 +1954,15 @@ def transactions() -> str:
             flash('Informe um valor maior que zero.', 'error')
             return redirect(url_for('transactions'))
 
+        if not transaction_references_exist(client_id, service_id):
+            flash('Selecione um cliente e um serviço cadastrados.', 'error')
+            return redirect(url_for('transactions'))
+
         if channel not in CHANNELS:
             channel = 'PJ'
 
         if status not in TRANSACTION_STATUS:
             status = 'recebido'
-
-        expected_pf_tax = max(expected_pf_tax, 0.0)
 
         execute(
             '''INSERT INTO transactions (
@@ -1876,18 +2022,22 @@ def edit_transaction(transaction_id: int) -> str:
     if request.method == 'POST':
         client_id = request.form.get('client_id', type=int)
         service_id = request.form.get('service_id', type=int)
-        amount = request.form.get('amount', type=float)
+        amount = form_amount('amount')
         channel = request.form.get('channel', row['channel']).strip().upper()
         invoice_issued = 1 if request.form.get('invoice_issued') == 'on' else 0
         invoice_number = request.form.get('invoice_number', '').strip()
         invoice_description = request.form.get('invoice_description', '').strip()
-        expected_pf_tax = request.form.get('expected_pf_tax', type=float) or 0.0
+        expected_pf_tax = form_amount('expected_pf_tax', 0.0)
         date_received = parse_date_or_default(request.form.get('date_received', ''), row['date_received'])
         status = request.form.get('status', row['status']).strip()
         notes = request.form.get('notes', '').strip()
 
-        if not client_id or not service_id or amount is None or amount <= 0:
+        if not client_id or not service_id or amount is None or amount <= 0 or expected_pf_tax is None:
             flash('Preencha cliente, serviço e valor válido.', 'error')
+            return redirect(url_for('edit_transaction', transaction_id=transaction_id))
+
+        if not transaction_references_exist(client_id, service_id):
+            flash('Selecione um cliente e um serviço cadastrados.', 'error')
             return redirect(url_for('edit_transaction', transaction_id=transaction_id))
 
         if channel not in CHANNELS:
@@ -1895,8 +2045,6 @@ def edit_transaction(transaction_id: int) -> str:
 
         if status not in TRANSACTION_STATUS:
             status = row['status']
-
-        expected_pf_tax = max(expected_pf_tax, 0.0)
 
         execute(
             '''UPDATE transactions
@@ -1939,7 +2087,7 @@ def expenses() -> str:
     if request.method == 'POST':
         description = request.form.get('description', '').strip()
         category = request.form.get('category', 'outros').strip()
-        amount = request.form.get('amount', type=float)
+        amount = form_amount('amount')
         date_incurred = parse_date_or_default(request.form.get('date_incurred', ''))
         is_fixed = 1 if request.form.get('is_fixed') == 'on' else 0
         notes = request.form.get('notes', '').strip()
@@ -1991,7 +2139,7 @@ def edit_expense(expense_id: int) -> str:
     if request.method == 'POST':
         description = request.form.get('description', '').strip()
         category = request.form.get('category', row['category']).strip()
-        amount = request.form.get('amount', type=float)
+        amount = form_amount('amount')
         date_incurred = parse_date_or_default(request.form.get('date_incurred', ''), row['date_incurred'])
         is_fixed = 1 if request.form.get('is_fixed') == 'on' else 0
         notes = request.form.get('notes', '').strip()
@@ -2092,9 +2240,9 @@ def das_advanced() -> str:
 
     if request.method == 'POST':
         input_data = {
-            'monthly_revenue': request.form.get('monthly_revenue', type=float) or 0.0,
-            'rbt12': request.form.get('rbt12', type=float) or 0.0,
-            'payroll_12m': request.form.get('payroll_12m', type=float) or payroll_default_12m,
+            'monthly_revenue': safe_float(request.form.get('monthly_revenue'), 0.0),
+            'rbt12': safe_float(request.form.get('rbt12'), 0.0),
+            'payroll_12m': safe_float(request.form.get('payroll_12m'), payroll_default_12m),
             'annex_mode': parse_annex(request.form.get('annex_mode', 'III_V'), 'III_V'),
             'forced_annex': request.form.get('forced_annex', '').strip().upper(),
         }
@@ -2117,6 +2265,44 @@ def monthly_report() -> str:
     data = build_monthly_report_data(month)
     data['company'] = get_company_settings()
     return render_template('monthly_report.html', **data)
+
+
+@app.route('/planning', methods=['GET', 'POST'])
+def planning():
+    calculators = {
+        'recovery': (
+            'Cenário de recuperação',
+            'Use valores mensais. O resultado compara o saldo com e sem parcelas de dívidas.',
+            recovery_scenario,
+            {'recurring': 'Receita recorrente', 'additional': 'Receita adicional',
+             'essentials': 'Despesas essenciais', 'installments': 'Parcelas de dívidas', 'taxes': 'Tributos estimados'},
+            {'revenue': 'Receita total', 'before_debt': 'Saldo sem parcelas', 'balance': 'Saldo com parcelas',
+             'gap': 'Valor que falta para equilibrar o mês'},
+        ),
+        'pricing': (
+            'Preço de serviço',
+            'Inclua o rateio de despesas fixas no custo da hora uma vez. Tributos e margem são percentuais do preço.',
+            service_price,
+            {'hours': 'Horas de trabalho', 'hourly_cost': 'Custo por hora (R$)', 'extra_costs': 'Outros custos (R$)',
+             'tax_percent': 'Tributos sobre o preço (%)', 'margin_percent': 'Margem desejada (%)'},
+            {'cost': 'Custo total', 'price': 'Preço estimado'},
+        ),
+    }
+    selected = request.form.get('calculator') if request.method == 'POST' else request.args.get('scenario')
+    if selected not in calculators:
+        selected = 'recovery'
+    title, description, calculate, fields, result_labels = calculators[selected]
+    values = {field: request.form.get(field, '0') for field in fields}
+    result = None
+    if request.method == 'POST':
+        try:
+            result = calculate(**{field: parse_number(value) for field, value in values.items()})
+        except ValueError as exc:
+            flash(str(exc), 'error')
+    return render_template(
+        'planning.html', selected=selected, title=title, description=description, fields=fields,
+        values=values, result=result, result_labels=result_labels,
+    )
 
 
 @app.route('/favicon.ico')
@@ -2476,7 +2662,7 @@ def export_monthly_pdf():
 @app.template_filter('currency')
 def currency(value: Any) -> str:
     try:
-        number = float(value)
+        number = value if isinstance(value, Decimal) else float(value)
     except (TypeError, ValueError):
         number = 0.0
     formatted = f'{number:,.2f}'
@@ -2500,8 +2686,8 @@ def bootstrap_database() -> None:
         if _BOOTSTRAP_ONCE.is_set():
             return
         with app.app_context():
-            init_db()
-            seed_data()
+            with get_db():
+                init_db()
         _BOOTSTRAP_ONCE.set()
 
 
@@ -2601,6 +2787,10 @@ if __name__ == '__main__':
         print('[WARN] INFINANCE_HOST externo bloqueado por seguranca. Usando 127.0.0.1.')
         print('[WARN] Defina INFINANCE_ALLOW_REMOTE=1 para liberar acesso remoto conscientemente.')
         host = '127.0.0.1'
+    if is_loopback_host(host):
+        app.config.update(TRUSTED_HOSTS=['127.0.0.1', 'localhost', '[::1]'], SESSION_COOKIE_SECURE=False)
+    elif not app.config['SESSION_COOKIE_SECURE']:
+        raise SystemExit('Para acesso remoto, use HTTPS em um proxy reverso e cookies Secure.')
 
     debug_raw = os.getenv('INFINANCE_DEBUG', '0').strip().lower()
     debug_requested = debug_raw in {'1', 'true', 'yes', 'on'}
@@ -2617,14 +2807,18 @@ if __name__ == '__main__':
     except ValueError:
         waitress_threads = 8
     waitress_threads = max(waitress_threads, 4)
-    mode_label = 'PRODUÇÃO (Waitress)' if waitress_serve is not None else 'DESENVOLVIMENTO (Flask)'
-    print_startup_banner(host, port, mode_label, resolve_banner_style())
-
-    if waitress_serve is not None:
+    if create_waitress_server is not None:
         # Reduz ruído no terminal (ex.: "Task queue depth is 1") sem afetar logs de erro.
         logging.getLogger('waitress.queue').setLevel(logging.ERROR)
-        print(f'[INFO] Starting INFinance in PRODUCTION mode on port {port}...')
-        waitress_serve(app, host=host, port=port, threads=waitress_threads)
+        server = create_waitress_server(app, host=host, port=port, threads=waitress_threads)
+        bound_port = int(server.effective_port)
+        display_host = '[::1]' if host == '::1' else host
+        print_startup_banner(display_host, bound_port, 'PRODUÇÃO (Waitress)', resolve_banner_style())
+        if is_loopback_host(host) and os.getenv('INFINANCE_OPEN_BROWSER') == '1':
+            threading.Thread(
+                target=webbrowser.open, args=(f'http://{display_host}:{bound_port}/',), daemon=True,
+            ).start()
+        server.run()
     else:
         print('[WARN] Waitress não encontrada. Usando servidor de desenvolvimento do Flask.')
         app.run(host=host, port=port, debug=False)

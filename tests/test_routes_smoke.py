@@ -1,7 +1,11 @@
 import unittest
 from datetime import datetime
 
-from app import app, bootstrap_database, execute, fetch_one, get_user_by_username, month_to_date_range
+from tests.support import configure_test_data
+
+configure_test_data()
+
+from app import app, bootstrap_database, credential_tag, execute, fetch_one, get_user_by_username, month_to_date_range
 from werkzeug.security import generate_password_hash
 
 
@@ -48,11 +52,14 @@ class RoutesSmokeTest(unittest.TestCase):
         self.login_with_identity(self.admin_id, self.admin_username, self.admin_role)
 
     def login_with_identity(self, user_id: int, username: str, role: str):
+        with app.app_context():
+            tag = credential_tag(get_user_by_username(username)['password_hash'])
         with self.client.session_transaction() as sess:
             sess['user_id'] = user_id
             sess['username'] = username
             sess['role'] = role
             sess['_csrf_token'] = 'test-csrf-token'
+            sess['credential_tag'] = tag
 
     def assert_route_ok(self, path: str):
         response = self.client.get(path)

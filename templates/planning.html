@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Planejamento · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-3xl mx-auto space-y-5">
+  <h1 class="text-3xl font-bold">Planejamento</h1>
+  <nav class="flex flex-wrap gap-2" aria-label="Simulações de planejamento">
+    <a href="{{ url_for('planning', scenario='recovery') }}" class="if-btn {{ 'if-btn-primary' if selected == 'recovery' else 'if-btn-secondary' }}" {% if selected == 'recovery' %}aria-current="page"{% endif %}>Recuperação financeira</a>
+    <a href="{{ url_for('planning', scenario='pricing') }}" class="if-btn {{ 'if-btn-primary' if selected == 'pricing' else 'if-btn-secondary' }}" {% if selected == 'pricing' %}aria-current="page"{% endif %}>Precificação</a>
+  </nav>
+  <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">{{ title }}</h2>
+    <p class="if-form-subtitle">{{ description }}</p>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="calculator" value="{{ selected }}">
+      <div class="grid sm:grid-cols-2 gap-4">
+        {% for field, label in fields.items() %}
+        <div>
+          <label for="{{ field }}" class="block mb-2 text-sm">{{ label }}</label>
+          <input id="{{ field }}" name="{{ field }}" value="{{ values[field] }}" inputmode="decimal" maxlength="20" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="if-btn if-btn-primary">Calcular</button>
+    </form>
+  </div>
+  {% if result %}
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5" aria-labelledby="scenario-result">
+    <h2 id="scenario-result" class="if-form-title">Resultado estimado</h2>
+    <dl class="mt-4 grid sm:grid-cols-2 gap-4">
+      {% for key, label in result_labels.items() %}
+      <div class="rounded-xl bg-slate-950 p-4">
+        <dt class="text-sm text-slate-400">{{ label }}</dt>
+        <dd class="mt-1 text-xl font-bold {{ 'text-rose-300' if result[key] < 0 else 'text-emerald-200' }}">{{ result[key]|currency }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

@@ -4,6 +4,9 @@
 <section class="w-full max-w-md mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
   <h1 class="if-form-title">Acesso ao INFinance</h1>
   <p class="if-form-subtitle">Entre com seu usuário para acessar o painel financeiro.</p>
+  {% if setup_file %}
+  <p class="mb-4 break-all text-sm text-slate-300">No primeiro acesso, consulte a senha temporária no arquivo local <code>{{ setup_file }}</code>.</p>
+  {% endif %}
 
   <form method="post" class="if-form space-y-4">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

@@ -27,7 +27,7 @@ if (-not (Test-Path -LiteralPath $distExe)) {
 if ([string]::IsNullOrWhiteSpace($InnoCompilerPath)) {
     $candidates = @(
         "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-        "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
     )
     foreach ($candidate in $candidates) {
         if ($candidate -and (Test-Path -LiteralPath $candidate)) {
@@ -41,7 +41,7 @@ if ([string]::IsNullOrWhiteSpace($InnoCompilerPath) -or -not (Test-Path -Literal
     throw "Inno Setup (ISCC.exe) nao encontrado. Informe com -InnoCompilerPath."
 }
 
-Invoke-Checked -FilePath $InnoCompilerPath -Arguments @("installer\INFinance.iss")
+Invoke-Checked -FilePath $InnoCompilerPath -Arguments @("/Q", "installer\INFinance.iss")
 
 if (-not (Test-Path -LiteralPath "dist\installer\INFinance-Setup.exe")) {
     throw "Instalador nao encontrado em dist\installer\INFinance-Setup.exe"
