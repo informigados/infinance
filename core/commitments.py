@@ -144,7 +144,7 @@ def rows_for(db, *, pending_only=False):
     ''').fetchall()
 
 
-def forecast(items, start, opening, period):
+def forecast_cents(items, start, opening, period):
     buckets = defaultdict(int)
     for item in items:
         due = max(date.fromisoformat(item['due_on']), start)
@@ -157,8 +157,12 @@ def forecast(items, start, opening, period):
     for index in range(13 if period == 'weeks' else 12):
         since = start + timedelta(weeks=index) if period == 'weeks' else plus_months(start.replace(day=1), index)
         opening += buckets[index]
-        results.append((since.isoformat() if period == 'weeks' else since.isoformat()[:7], reais(buckets[index]), reais(opening)))
+        results.append((since.isoformat() if period == 'weeks' else since.isoformat()[:7], buckets[index], opening))
     return results
+
+
+def forecast(items, start, opening, period):
+    return [(period, reais(net), reais(balance)) for period, net, balance in forecast_cents(items, start, opening, period)]
 
 
 def register_routes(app, get_db, categories, accounts, account_balances):

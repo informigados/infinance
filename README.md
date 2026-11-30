@@ -67,6 +67,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - Orçamento mensal por categoria, conciliação de CSV e OFX, metas de reserva e avaliações de patrimônio.
 - Propostas com ativação de contratos, cronograma de recebíveis e comparação entre contratado e recebido.
 - Cadastro de dívidas com credor, CET informado, cotação de quitação e cronograma de principal e encargos.
+- Alertas locais com acompanhamento e histórico, agenda de vencimentos e lembretes exportáveis em ICS.
 
 ### Gestão e inteligência
 
@@ -295,8 +296,10 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Em **Orçamento**, compare o limite com despesas registradas e pagamentos operacionais da categoria. Em **Conciliação bancária**, use um CSV UTF-8 com referência estável por linha, data, descrição e valor com sinal, ou um OFX de uma única conta em BRL. Confira o lote e associe os movimentos de mesma data e valor. O OFX usa a referência bancária FITID para deduplicar. Importar ou retirar o lote altera só a conciliação. [Especificações OFX](https://financialdataexchange.org/about-fdx/ofx-work-group/)
 - Em **Contratos**, crie uma proposta e ative-a quando for aceita para gerar os recebíveis. Ao encerrar, os recebíveis futuros sem liquidação saem da projeção. Recebimentos já registrados ficam no histórico. Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos e registre principal e encargos em lançamentos distintos.
 - Em **Patrimônio**, cadastre os ativos externos e as obrigações que ainda não estão representados nas contas. A avaliação mais recente de cada item compõe o patrimônio estimado. Uma meta por conta de reserva acompanha os fundos já existentes nessa conta.
+- Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta. O acompanhamento fica no histórico do espaço.
+- Em **Agenda de vencimentos**, consulte o mês ou baixe um arquivo ICS dos compromissos em aberto. O arquivo inclui lembretes para um dia antes. Importe-o em um calendário compatível para receber os lembretes. O arquivo é uma cópia do mês selecionado. Mudanças feitas depois no INFinance exigem uma nova exportação e conferência no calendário. [Padrão iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 
-A migração v4 converte entradas e despesas legadas em centavos, preserva os registros antigos na área compartilhada e cria um backup `infinance-pre-v4-*.db` antes da migração da base principal. Os espaços privados ficam em `espacos/` e seus backups de migração usam o identificador do espaço no nome. Para backup completo após criar espaços, feche a aplicação e copie o diretório de dados inteiro, incluindo a base principal e as bases dos espaços. Restaure o conjunto da mesma cópia para preservar permissões e transferências entre espaços.
+A migração v5 acrescenta o histórico de alertas e os identificadores da agenda. Se a base vier de uma versão anterior à v4, a atualização também converte as entradas e despesas legadas em centavos. O backup antes da migração da base principal usa o nome `infinance-pre-v5-*.db`. Os espaços privados ficam em `espacos/` e os backups de migração usam o identificador do espaço no nome. Para backup completo após criar espaços, feche a aplicação e copie o diretório de dados inteiro. Restaure o conjunto da mesma cópia para preservar permissões e transferências entre espaços.
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions
@@ -316,7 +319,7 @@ Workflow incluído em `.github/workflows/ci.yml` com:
 ## 🛣️ Roadmap imediato 
 
 - Apuração fiscal por vigência, segregação de receitas, obrigações tributárias e integrações oficiais.
-- Renegociação de dívidas, anexos, reajuste e renovação de contratos, conciliação de diferenças e alertas.
+- Renegociação de dívidas, anexos, reajuste e renovação de contratos, conciliação de diferenças e ampliação das regras de alerta.
 - Cobertura de auditoria financeira, acessibilidade, backup criptografado e distribuição nativa nas plataformas pendentes.
 
 ## 📝 Registro de alterações

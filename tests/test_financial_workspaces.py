@@ -395,7 +395,81 @@ CHARSET:1252
         self.assertEqual(self.admin.get(root + '/contratos').status_code, 200)
         self.assertIn('R$ 43,21', self.admin.get(root + '/contas').get_data(as_text=True))
         workspace_id = root.rsplit('/', 1)[-1]
-        backup, = (self.database.parent / 'espacos').glob(f'{workspace_id}-pre-v4-*.db')
+        backup, = (self.database.parent / 'espacos').glob(f'{workspace_id}-pre-v{finance.SCHEMA_VERSION}-*.db')
         with closing(sqlite3.connect(backup)) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 3)
             self.assertEqual(db.execute('SELECT opening_cents FROM cash_accounts').fetchone()[0], 4321)
+
+    def test_alerts_preserve_action_history_and_workspace_permissions(self):
+        root = self.space('Agenda reservada', 'PJ')
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='40', opened_on=self.today)
+        self.post(self.admin, root + '/expenses', description='Aquisição', category='outros',
+                  amount='13.50', date_incurred=self.today)
+        self.post(self.admin, root + '/orcamento', month=self.today[:7], category='outros', limit='10')
+        due = (date.today() + timedelta(days=3)).isoformat()
+        self.post(self.admin, root + '/compromissos', label='Fornecedor fictício', kind='payable',
+                  nature='operational', category='outros', competence=self.today, due_on=due,
+                  amount='50', installments='1', request_id=uuid4().hex)
+        route = root + '/alertas'
+        page = self.admin.get(route).get_data(as_text=True)
+        for item in ('Fornecedor fictício', 'Orçamento excedido', 'R$ 3,50', 'Saldo projetado negativo'):
+            self.assertIn(item, page)
+        self.assertEqual(self.viewer.get(route).status_code, 404)
+        member_route = '/espacos/' + root.rsplit('/', 1)[-1] + '/membros'
+        self.post(self.admin, member_route, username='auditor', role='viewer')
+        key = f'commitment:1:{due}:due'
+        self.assertEqual(self.viewer.get(route).status_code, 200)
+        self.assertEqual(self.post(self.viewer, route, alert_key=key, action='ignored').location, root + '/')
+        for _ in range(2):
+            self.post(self.admin, route, alert_key=key, action='planned', note='Confirmar vencimento')
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM alert_actions').fetchone()[0], 1)
+        self.post(self.admin, root + '/compromissos/1', cash_account_id='1', amount='50',
+                  paid_on=self.today, request_id=uuid4().hex)
+        self.assertIn('Ações planejadas sem alerta atual', self.admin.get(route).get_data(as_text=True))
+        self.post(self.admin, route, alert_key=key, action='done', note='Pagamento confirmado')
+        with self.open_space_database(root) as db:
+            self.assertEqual([row[0] for row in db.execute('SELECT action FROM alert_actions ORDER BY id')], ['planned', 'done'])
+        other_space = self.space('Sem alertas', 'PF')
+        self.assertNotIn('Pagamento confirmado', self.admin.get(other_space + '/alertas').get_data(as_text=True))
+
+    def test_calendar_exports_pending_month_and_stable_ical_alarm(self):
+        root = self.space('Agenda teste', 'PF')
+        title = 'Revisão de tarefa; ' + 'á' * 65
+        for label, due in ((title, '2027-01-15'), ('Fora do mês', '2027-02-01')):
+            self.post(self.admin, root + '/compromissos', label=label, kind='receivable',
+                      nature='operational', category='outros', competence=due, due_on=due,
+                      amount='20', installments='1', request_id=uuid4().hex)
+        month_route = root + '/agenda?month=2027-01'
+        self.assertIn(title, self.admin.get(month_route).get_data(as_text=True))
+        route = root + '/agenda.ics?month=2027-01'
+        self.assertEqual(self.viewer.get(route).status_code, 404)
+        downloaded = self.admin.get(route)
+        self.assertEqual(downloaded.mimetype, 'text/calendar')
+        self.assertIn('infinance-agenda-2027-01.ics', downloaded.headers['Content-Disposition'])
+        data = downloaded.get_data(as_text=True)
+        self.assertIn('DTSTART;VALUE=DATE:20270115\r\n', data)
+        self.assertIn('TRIGGER:-P1D\r\n', data)
+        self.assertIn(r'Revisão de tarefa\;', data)
+        self.assertNotIn('Fora do mês', data)
+        self.assertTrue(all(len(line.encode('utf-8')) <= 75 for line in data.split('\r\n')))
+        event_id, = (line for line in data.split('\r\n') if line.startswith('UID:'))
+        self.assertIn(event_id, self.admin.get(route).get_data(as_text=True))
+
+    def test_opening_v4_workspace_creates_alert_storage_with_backup(self):
+        root = self.space('Agenda legada', 'PF')
+        self.post(self.admin, root + '/compromissos', label='Vencimento existente', kind='payable',
+                  nature='operational', category='outros', competence=self.today, due_on=self.today,
+                  amount='5', installments='1', request_id=uuid4().hex)
+        with self.open_space_database(root) as db, db:
+            db.execute('DROP TABLE alert_actions')
+            db.execute('DROP TABLE calendar_identity')
+            db.execute('PRAGMA user_version = 4')
+        self.assertIn('Vencimento existente', self.admin.get(root + '/alertas').get_data(as_text=True))
+        self.assertIn('BEGIN:VEVENT', self.admin.get(root + '/agenda.ics').get_data(as_text=True))
+        workspace_id = root.rsplit('/', 1)[-1]
+        backup, = (self.database.parent / 'espacos').glob(f'{workspace_id}-pre-v{finance.SCHEMA_VERSION}-*.db')
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 4)
+            self.assertEqual(db.execute('SELECT amount_cents FROM commitments').fetchone()[0], 500)

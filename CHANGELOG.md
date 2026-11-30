@@ -2,6 +2,7 @@
 
 ## Em desenvolvimento
 
+- Migração v5 com alertas financeiros, estados de acompanhamento, histórico por espaço e agenda mensal exportável em ICS.
 - Espaços PF e PJ com permissões, bases independentes e exportação por espaço.
 - Migração v4 com backup, centavos nas entradas e despesas e alíquota estimada preservada por lançamento.
 - Contas, transferências internas e entre espaços, orçamento, compromissos, cartões e conciliação de extrato CSV e OFX.

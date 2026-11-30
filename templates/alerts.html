@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}Alertas · INFinance{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+  <section>
+    <h1 class="if-form-title">Alertas financeiros</h1>
+    <p class="if-form-subtitle">Confira vencimentos, diferenças de orçamento e risco de caixa a partir dos registros deste espaço.</p>
+    <div class="flex flex-wrap gap-3 mt-3">
+      <a class="if-btn if-btn-secondary" href="{{ url_for('financial_calendar') }}">Agenda de vencimentos</a>
+      <a class="if-btn if-btn-secondary" href="{{ url_for('financial_alerts', horizon=horizon, show='' if show_all else 'all') }}">
+        {{ 'Ocultar concluídos e ignorados' if show_all else 'Incluir concluídos e ignorados' }}
+      </a>
+    </div>
+    <form method="get" class="flex flex-wrap items-end gap-3 mt-4">
+      {% if show_all %}<input type="hidden" name="show" value="all">{% endif %}
+      <div>
+        <label for="alert-horizon" class="block text-sm mb-2">Próximos vencimentos</label>
+        <select id="alert-horizon" name="horizon" class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2">
+          {% for days in horizons %}<option value="{{ days }}" {{ 'selected' if days == horizon else '' }}>{{ days }} dias</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="if-btn if-btn-secondary">Filtrar</button>
+    </form>
+  </section>
+  <section aria-label="Alertas do espaço" class="space-y-4">
+    {% for item in alerts %}
+    {% set state = states.get(item.key, 'open') %}
+    <article class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+      <p class="text-sm {{ 'text-rose-300' if item.severity == 'urgent' else 'text-amber-200' }}">
+        {{ 'Urgente' if item.severity == 'urgent' else 'Atenção' }} · {{ state_labels[state] }} · {{ item.period }}
+      </p>
+      <h2 class="text-lg font-semibold"><a class="text-emerald-300 underline" href="{{ item.url }}">{{ item.title }}</a></h2>
+      <p class="font-semibold">{{ item.amount|reais|currency }}</p>
+      <p class="text-sm text-slate-400">{{ item.formula }}</p>
+      <p class="text-sm">{{ item.suggestion }}</p>
+      {% if item.key in latest and latest[item.key].note %}
+      <p class="text-sm text-slate-300">Última anotação · {{ latest[item.key].note }}</p>
+      {% endif %}
+      {% if can_write %}
+      <form method="post" class="if-form space-y-3">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="alert_key" value="{{ item.key }}"><input type="hidden" name="horizon" value="{{ horizon }}">
+        {% if show_all %}<input type="hidden" name="show" value="all">{% endif %}
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="text-sm">Estado de {{ item.title }}
+            <select name="action" class="block w-full mt-2 rounded-xl bg-slate-950 border border-slate-700 px-4 py-2">
+              {% for key, label in state_labels.items() %}<option value="{{ key }}" {{ 'selected' if key == state else '' }}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="text-sm">Próxima ação ou anotação
+            <input name="note" maxlength="300" value="{{ latest[item.key].note if item.key in latest else '' }}"
+                   class="block w-full mt-2 rounded-xl bg-slate-950 border border-slate-700 px-4 py-2">
+          </label>
+        </div>
+        <button type="submit" class="if-btn if-btn-primary">Registrar acompanhamento</button>
+      </form>
+      {% endif %}
+    </article>
+    {% else %}<p class="text-slate-400">Nenhum alerta neste recorte.</p>{% endfor %}
+  </section>
+  {% if follow_up %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+    <h2 class="if-form-title">Ações planejadas sem alerta atual</h2>
+    <ul class="space-y-4">
+      {% for item in follow_up %}
+      <li><strong>{{ item.title }}</strong><p class="text-sm">{{ item.note }}</p>
+        {% if can_write %}
+        <form method="post" class="mt-2">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="alert_key" value="{{ item.alert_key }}"><input type="hidden" name="action" value="done">
+          <input type="hidden" name="note" value="{{ item.note }}">
+          <button type="submit" class="if-btn if-btn-sm if-btn-secondary">Concluir plano</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+    <h2 class="if-form-title">Histórico de acompanhamento</h2>
+    <ul class="space-y-3">
+      {% for item in history %}
+      <li class="border-b border-slate-800 pb-3">
+        <strong>{{ item.title }}</strong>
+        <p class="text-sm text-slate-400">{{ item.recorded_at|replace('T', ' ') }} · Usuário #{{ item.actor_id }} · {{ state_labels[item.action] }} · {{ item.reference_period }} · {{ item.evidence_cents|reais|currency }}</p>
+        {% if item.note %}<p class="text-sm">{{ item.note }}</p>{% endif %}
+      </li>
+      {% else %}<li class="text-slate-400">Nenhuma ação registrada.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

@@ -32,7 +32,7 @@ from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery
 from core.database_backup import backup_database
 from core.planning import compare_debt_payment, parse_number, project_investment, recovery_scenario, service_price
 from core import workspaces as workspace_store
-from core import agreements, assets, cards, cash, commitments as commitment_store, statement_import
+from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, statement_import
 from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
 from core.fiscal import RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced
 
@@ -82,7 +82,7 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -137,6 +137,8 @@ POST_LOGIN_ENDPOINTS = {
     'assets',
     'contracts',
     'debts',
+    'financial_alerts',
+    'financial_calendar',
 }
 POST_LOGIN_SESSION_KEY = '_post_login_endpoint'
 POST_LOGIN_WORKSPACE_KEY = '_post_login_workspace'
@@ -443,6 +445,7 @@ def init_db(db=None, *, primary=True) -> None:
         statement_import.install_schema(cur)
         assets.install_schema(cur)
         agreements.install_schema(cur)
+        alerts.install_schema(cur)
         for table, columns in (
             ('transactions', ('amount_cents', 'expected_pf_tax_cents', 'tax_rate_snapshot', 'cash_account_id')),
             ('expenses', ('amount_cents', 'cash_account_id')),
@@ -2942,6 +2945,8 @@ cards.register_routes(app, get_db, EXPENSE_CATEGORIES, parse_month_or_default, m
 statement_import.register_routes(app, get_db, cash.accounts)
 assets.register_routes(app, get_db, account_balances)
 agreements.register_routes(app, get_db, parse_month_or_default, month_to_date_range)
+alerts.register_routes(app, get_db, get_current_user, EXPENSE_CATEGORIES, parse_month_or_default,
+                       month_to_date_range, account_balances)
 for financial_rule in list(app.url_map.iter_rules()):
     if financial_rule.endpoint not in UNSCOPED_ENDPOINTS:
         WORKSPACE_ENDPOINTS.add(financial_rule.endpoint)

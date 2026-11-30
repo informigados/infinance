@@ -5,6 +5,7 @@
   <section>
     <h1 class="if-form-title">Compromissos</h1>
     <p class="if-form-subtitle">Acompanhe vencimentos, parcelas mensais e liquidações parciais registrados no espaço.</p>
+    <p class="mb-3"><a class="text-emerald-300 underline" href="{{ url_for('financial_calendar') }}">Abrir agenda de vencimentos</a></p>
     <a class="text-emerald-300 underline" href="{{ url_for('commitments', status='all' if not show_all else 'open', period=period) }}">
       {{ 'Mostrar só em aberto' if show_all else 'Incluir compromissos liquidados' }}
     </a>

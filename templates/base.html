@@ -72,6 +72,7 @@
           <a href="{{ url_for('credit_cards') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['credit_cards', 'card_invoice'] else nav_idle }}">Cartões</a>
           <a href="{{ url_for('expense_budget') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'expense_budget' else nav_idle }}">Orçamento</a>
           <a href="{{ url_for('commitments') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['commitments', 'commitment_detail'] else nav_idle }}">Compromissos</a>
+          <a href="{{ url_for('financial_alerts') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['financial_alerts', 'financial_calendar'] else nav_idle }}">Alertas</a>
           <a href="{{ url_for('contracts') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['contracts', 'contract_detail'] else nav_idle }}">Contratos</a>
           <a href="{{ url_for('debts') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['debts', 'debt_detail'] else nav_idle }}">Dívidas</a>
           <a href="{{ url_for('monthly_report') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'monthly_report' else nav_idle }}">Relatório</a>
@@ -117,6 +118,7 @@
         <a href="{{ url_for('credit_cards') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['credit_cards', 'card_invoice'] else nav_idle }}">Cartões</a>
         <a href="{{ url_for('expense_budget') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'expense_budget' else nav_idle }}">Orçamento</a>
         <a href="{{ url_for('commitments') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['commitments', 'commitment_detail'] else nav_idle }}">Compromissos</a>
+        <a href="{{ url_for('financial_alerts') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['financial_alerts', 'financial_calendar'] else nav_idle }}">Alertas</a>
         <a href="{{ url_for('contracts') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['contracts', 'contract_detail'] else nav_idle }}">Contratos</a>
         <a href="{{ url_for('debts') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['debts', 'debt_detail'] else nav_idle }}">Dívidas</a>
         <a href="{{ url_for('monthly_report') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'monthly_report' else nav_idle }}">Relatório</a>

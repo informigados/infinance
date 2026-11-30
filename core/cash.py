@@ -124,6 +124,23 @@ def month_flow(db, start, end, cutoff):
     ]
 
 
+def category_spending(db, start, end):
+    return dict(db.execute('''
+        WITH posted AS (
+            SELECT category, amount_cents FROM expenses WHERE date_incurred >= ? AND date_incurred < ?
+            UNION ALL
+            SELECT c.category, p.amount_cents FROM commitments c
+            JOIN commitment_payments p ON p.commitment_id = c.id
+            WHERE c.kind = 'payable' AND c.nature = 'operational' AND p.paid_on >= ? AND p.paid_on < ?
+            UNION ALL
+            SELECT c.category, -p.amount_cents FROM commitments c
+            JOIN commitment_payments p ON p.commitment_id = c.id
+            WHERE c.kind = 'payable' AND c.nature = 'operational' AND p.reversed_on >= ? AND p.reversed_on < ?
+        )
+        SELECT category, SUM(amount_cents) FROM posted GROUP BY category
+    ''', (start, end) * 3))
+
+
 def request_key():
     request_id = request.form.get('request_id', '')
     try:
@@ -231,19 +248,6 @@ def register_routes(app, get_db, categories, parse_month, month_range, account_b
                 flash(str(exc), 'error')
             return redirect(url_for('expense_budget', month=month))
         start, end = month_range(month)
-        actual = dict(db.execute('''
-            WITH posted AS (
-                SELECT category, amount_cents FROM expenses WHERE date_incurred >= ? AND date_incurred < ?
-                UNION ALL
-                SELECT c.category, p.amount_cents FROM commitments c
-                JOIN commitment_payments p ON p.commitment_id = c.id
-                WHERE c.kind = 'payable' AND c.nature = 'operational' AND p.paid_on >= ? AND p.paid_on < ?
-                UNION ALL
-                SELECT c.category, -p.amount_cents FROM commitments c
-                JOIN commitment_payments p ON p.commitment_id = c.id
-                WHERE c.kind = 'payable' AND c.nature = 'operational' AND p.reversed_on >= ? AND p.reversed_on < ?
-            )
-            SELECT category, SUM(amount_cents) FROM posted GROUP BY category
-        ''', (start, end) * 3))
+        actual = category_spending(db, start, end)
         plans = dict(db.execute('SELECT category, limit_cents FROM expense_budgets WHERE month = ?', (month,)))
         return render_template('expense_budget.html', month=month, categories=categories, actual=actual, plans=plans)

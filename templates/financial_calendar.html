@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Agenda · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <h1 class="if-form-title">Agenda de vencimentos</h1>
+  <p class="if-form-subtitle">Veja os pagamentos e recebimentos do mês. O arquivo ICS reúne os compromissos em aberto e inclui lembrete para um dia antes.</p>
+  <form method="get" class="flex flex-wrap items-end gap-3">
+    <div><label for="agenda-month" class="block text-sm mb-2">Mês</label>
+      <input id="agenda-month" name="month" type="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
+    <label class="flex items-center gap-2 py-2 text-sm"><input type="checkbox" name="show" value="all" {{ 'checked' if include_all else '' }}> Incluir quitados e cancelados</label>
+    <button type="submit" class="if-btn if-btn-secondary">Consultar</button>
+  </form>
+  <div class="flex flex-wrap gap-3">
+    <a class="if-btn if-btn-secondary" href="{{ url_for('financial_alerts') }}">Ver alertas</a>
+    <a class="if-btn if-btn-primary" href="{{ url_for('export_financial_calendar', month=month) }}">Baixar agenda ICS</a>
+  </div>
+  {% for day, items in rows|groupby('due_on') %}
+  <section class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+    <h2 class="text-lg font-semibold"><time datetime="{{ day }}">{{ day[8:10] }}/{{ day[5:7] }}/{{ day[:4] }}</time></h2>
+    <ul class="space-y-2 mt-2">
+      {% for item in items %}
+      <li>
+        <a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=item.id) }}">{{ item.label }}</a>
+        <p class="text-sm text-slate-400">{{ kinds[item.kind] }} ·
+          {% if item.voided_on or item.canceled_on %}Cancelado
+          {% elif item.remaining_cents <= 0 %}Liquidado
+          {% else %}{{ item.remaining_cents|reais|currency }} em aberto{% endif %}
+        </p>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% else %}<p class="text-slate-400">Nenhum compromisso no mês selecionado.</p>{% endfor %}
+</section>
+{% endblock %}
