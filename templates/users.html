@@ -1,45 +1,15 @@
 {% extends 'base.html' %}
 {% block title %}Usuários · INFinance{% endblock %}
 {% block content %}
-<div class="grid lg:grid-cols-[420px,1fr] gap-6">
-  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 h-fit">
-    <h1 class="if-form-title">Novo usuário</h1>
-    <p class="if-form-subtitle">Gestão de acesso com perfis admin, operator e viewer.</p>
-    <form method="post" class="if-form space-y-4">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-
-      <div>
-        <label class="block text-sm text-slate-300 mb-2">Usuário</label>
-        <input type="text" name="username" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
-      </div>
-
-      <div>
-        <label class="block text-sm text-slate-300 mb-2">Perfil</label>
-        <select name="role" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none">
-          {% for role in VALID_ROLES %}
-          <option value="{{ role }}">{{ role }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-sm text-slate-300 mb-2">Senha inicial</label>
-        <input type="password" name="password" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" minlength="8" required>
-      </div>
-
-      <button type="submit" class="if-btn if-btn-primary if-btn-block">Criar usuário</button>
-    </form>
-  </section>
-
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 overflow-hidden">
-    <h2 class="text-2xl font-bold">Usuários cadastrados</h2>
-    <p class="text-sm text-slate-400 mt-2">Total: {{ total_users }} usuário(s). O usuário padrão do sistema é protegido.</p>
-    <div class="overflow-x-auto mt-5">
+    <h1 class="text-2xl font-bold">Usuários cadastrados</h1>
+    <p class="text-sm text-slate-400 mt-2">{{ total_users }} conta(s). Confirme a identidade da pessoa antes de aprovar seu acesso à base financeira desta instalação.</p>
+    <div class="overflow-x-auto mt-5" tabindex="0" role="region" aria-label="Tabela de usuários cadastrados">
       <table class="w-full text-sm min-w-[980px]">
         <thead>
           <tr class="text-left text-slate-400 border-b border-slate-800">
             <th class="py-3 pr-4">ID</th>
-            <th class="py-3 pr-4">Usuário</th>
+            <th class="py-3 pr-4">Usuário e e-mail</th>
             <th class="py-3 pr-4">Perfil</th>
             <th class="py-3 pr-4">Último login</th>
             <th class="py-3 pr-4">Ações</th>
@@ -52,9 +22,10 @@
             <td class="py-3 pr-4">
               <form method="post" action="{{ url_for('update_user_username', user_id=user.id) }}" class="flex items-center gap-2">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <input type="text" name="username" value="{{ user.username }}" minlength="3" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 outline-none w-48">
+                <input type="text" name="username" value="{{ user.username }}" minlength="3" maxlength="40" required aria-label="Nome de usuário de {{ user.username }}" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 outline-none w-48">
                 <button type="submit" class="if-btn if-btn-sm if-btn-secondary">Renomear</button>
               </form>
+              <p class="mt-2 text-sm text-slate-400">{{ user.email or 'E-mail ainda não cadastrado' }}</p>
               {% if user.is_protected %}
               <div class="mt-2 inline-flex items-center gap-2">
                 <span class="px-2 py-1 rounded-lg border border-amber-500/50 bg-amber-500/10 text-amber-200 text-[11px] font-semibold uppercase tracking-wide">Padrão</span>
@@ -63,23 +34,28 @@
               {% endif %}
             </td>
             <td class="py-3 pr-4">
+              {% if user.is_approved %}
               <form method="post" action="{{ url_for('update_user_role', user_id=user.id) }}" class="flex items-center gap-2">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <select name="role" class="rounded-xl bg-slate-950 border border-slate-700 px-2 py-1 outline-none">
+                <select name="role" aria-label="Perfil de {{ user.username }}" class="rounded-xl bg-slate-950 border border-slate-700 px-2 py-1 outline-none">
                   {% for role in VALID_ROLES %}
                   <option value="{{ role }}" {% if user.role == role %}selected{% endif %}>{{ role }}</option>
                   {% endfor %}
                 </select>
                 <button type="submit" class="if-btn if-btn-sm if-btn-warning">Atualizar</button>
               </form>
+              {% else %}
+              <span class="text-sm text-amber-200">Aguardando aprovação</span>
+              {% endif %}
             </td>
             <td class="py-3 pr-4 text-slate-400">{{ user.last_login_at or 'nunca' }}</td>
             <td class="py-3 pr-4">
-              <form method="post" action="{{ url_for('reset_user_password', user_id=user.id) }}" class="flex items-center gap-2 mb-2" data-confirm="Redefinir senha do usuário {{ user.username }}?">
+              {% if not user.is_approved %}
+              <form method="post" action="{{ url_for('approve_user', user_id=user.id) }}" class="mb-2" data-confirm="Aprovar o acesso de {{ user.username }} à base financeira?">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <input type="password" name="password" minlength="8" placeholder="Nova senha" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 outline-none">
-                <button type="submit" class="if-btn if-btn-sm if-btn-danger">Redefinir</button>
+                <button type="submit" class="if-btn if-btn-sm if-btn-primary">Aprovar conta</button>
               </form>
+              {% endif %}
               {% if user.can_delete %}
               <form method="post" action="{{ url_for('delete_user', user_id=user.id) }}" data-confirm="Excluir usuário {{ user.username }}? Esta ação não pode ser desfeita.">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
@@ -99,5 +75,4 @@
       </table>
     </div>
   </section>
-</div>
 {% endblock %}

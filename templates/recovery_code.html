@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Código de recuperação · INFinance{% endblock %}
+{% block content %}
+<section class="w-full max-w-lg mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
+  <h1 class="if-form-title">Guarde seu código de recuperação</h1>
+  {% if pending %}
+  <p class="mb-4 text-sm text-amber-200">Conta criada. Seu acesso será liberado após aprovação de um administrador.</p>
+  {% elif recovered %}
+  <p class="mb-4 text-sm text-emerald-200">Senha redefinida. Use a nova senha para entrar.</p>
+  {% endif %}
+  <p class="text-sm text-slate-300">Copie o código para um local seguro, como seu gerenciador de senhas. O INFinance mostra este código uma única vez.</p>
+  <code id="recovery-code" class="block my-4 rounded-xl bg-slate-950 px-4 py-3 text-emerald-200">{{ code }}</code>
+  <a href="{{ continue_url }}" class="if-btn if-btn-primary">Já guardei o código</a>
+</section>
+{% endblock %}

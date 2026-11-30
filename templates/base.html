@@ -30,7 +30,7 @@
             <span>{{ current_user.username }}</span>
             <span class="text-slate-400">·</span>
             <span class="uppercase">{{ current_user.role }}</span>
-            <a href="{{ url_for('change_password') }}" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600">Alterar senha</a>
+            <a href="{{ url_for('account_settings') }}" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600">Minha conta</a>
             <form method="post" action="{{ url_for('logout') }}">
               <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="ml-2 px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100">Sair</button>
@@ -69,7 +69,7 @@
           <a href="{{ url_for('planning') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'planning' else nav_idle }}">Planejamento</a>
           <a href="{{ url_for('about') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'about' else nav_idle }}">Sobre</a>
           {% if is_admin %}
-          <a href="{{ url_for('users') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['users', 'update_user_role', 'reset_user_password', 'update_user_username', 'delete_user'] else nav_idle }}">Usuários</a>
+          <a href="{{ url_for('users') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'users' else nav_idle }}">Usuários</a>
           {% endif %}
           <span class="px-3 py-2 rounded-xl border border-emerald-500/50 bg-emerald-500/10 inline-flex items-center gap-2" title="Brasil">
             <img src="{{ asset_url('images/br-flag.svg') }}" alt="Bandeira do Brasil" class="w-4 h-4">
@@ -105,10 +105,10 @@
         <a href="{{ url_for('das_advanced') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'das_advanced' else nav_idle }}">DAS/Fator R</a>
         <a href="{{ url_for('simulator') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'simulator' else nav_idle }}">Simulador</a>
         <a href="{{ url_for('planning') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'planning' else nav_idle }}">Planejamento</a>
-        <a href="{{ url_for('change_password') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'change_password' else nav_idle }}">Alterar senha</a>
+        <a href="{{ url_for('account_settings') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['account_settings', 'change_password'] else nav_idle }}">Minha conta</a>
         <a href="{{ url_for('about') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'about' else nav_idle }}">Sobre</a>
         {% if is_admin %}
-        <a href="{{ url_for('users') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['users', 'update_user_role', 'reset_user_password', 'update_user_username', 'delete_user'] else nav_idle }}">Usuários</a>
+        <a href="{{ url_for('users') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'users' else nav_idle }}">Usuários</a>
         {% endif %}
         <span class="px-4 py-3 rounded-xl border border-emerald-500/50 bg-emerald-500/10 text-slate-100 text-sm inline-flex items-center gap-2">
           <img src="{{ asset_url('images/br-flag.svg') }}" alt="Bandeira do Brasil" class="w-4 h-4">
@@ -123,7 +123,7 @@
     {% endif %}
 
     {% set main_classes = 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex-1 w-full' %}
-    {% if current_endpoint == 'login' %}
+    {% if current_endpoint in ['login', 'register_account', 'recover_account'] %}
       {% set main_classes = main_classes + ' flex flex-col justify-center py-10' %}
     {% else %}
       {% set main_classes = main_classes + ' py-8' %}

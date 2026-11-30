@@ -52,7 +52,7 @@ def main():
 
     # The desktop server always uses an isolated local HTTP origin.
     os.environ['INFINANCE_SESSION_COOKIE_SECURE'] = '0'
-    from app import DATA_DIR, SETUP_PASSWORD_FILE, app
+    from app import DATA_DIR, app
 
     lock = QLockFile(str(DATA_DIR / '.desktop.lock'))
     lock.setStaleLockTime(0)
@@ -61,7 +61,7 @@ def main():
             QMessageBox.information(None, 'INFinance', 'O INFinance já está aberto para esta base de dados.')
         return 1
 
-    app.config.update(TRUSTED_HOSTS=['127.0.0.1'])
+    app.config.update(TRUSTED_HOSTS=['127.0.0.1'], ALLOW_LOCAL_SETUP=True)
     server = create_server(app, host='127.0.0.1', port=0, threads=4, clear_untrusted_proxy_headers=True)
     server_thread = Thread(target=server.run, name='INFinance HTTP', daemon=True)
     server_thread.start()
@@ -92,21 +92,6 @@ def main():
 
         view.loadFinished.connect(check_login)
         QTimer.singleShot(30000, lambda: application.exit(2))
-    elif SETUP_PASSWORD_FILE.exists():
-        def show_setup_password():
-            dialog = QMessageBox(window)
-            dialog.setWindowTitle('Primeiro acesso ao INFinance')
-            dialog.setText('Use a senha temporária para entrar e escolha uma nova senha.')
-            dialog.setDetailedText(SETUP_PASSWORD_FILE.read_text(encoding='utf-8'))
-            copy = dialog.addButton('Copiar senha', QMessageBox.ButtonRole.ActionRole)
-            dialog.addButton('Fechar', QMessageBox.ButtonRole.RejectRole)
-            dialog.exec()
-            if dialog.clickedButton() is copy:
-                password = dialog.detailedText().splitlines()[-1].split(': ', 1)[1]
-                application.clipboard().setText(password)
-
-        QTimer.singleShot(0, show_setup_password)
-
     view.setUrl(origin)
     try:
         return application.exec()

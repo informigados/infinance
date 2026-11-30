@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% from 'account_fields.html' import field %}
+{% block title %}Minha conta · INFinance{% endblock %}
+{% block content %}
+<section class="w-full max-w-lg mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
+  <h1 class="if-form-title">Minha conta</h1>
+  <p class="if-form-subtitle">Você entrou como <strong>{{ user.username }}</strong>.</p>
+  <form method="post" class="if-form space-y-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    {{ field('email', 'E-mail para identificar a conta', 'email', 'email', email, maxlength=254) }}
+    {{ field('current_password', 'Senha atual', 'password', 'current-password', maxlength=128) }}
+    <p class="text-sm text-slate-300">Ao salvar, guarde o novo código de recuperação. Ele substitui o anterior.</p>
+    <button type="submit" class="if-btn if-btn-primary">Salvar e gerar código</button>
+  </form>
+  <p class="mt-5 text-sm"><a href="{{ url_for('change_password') }}" class="underline text-emerald-300">Alterar senha</a></p>
+</section>
+{% endblock %}

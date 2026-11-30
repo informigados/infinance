@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## Em desenvolvimento
+
+- Cadastro do primeiro administrador com senha própria e aprovação de contas adicionais.
+- Recuperação offline por código individual de uso único, com encerramento de sessões após redefinição.
+- Migração v2 preserva as contas existentes e prepara o cadastro de e-mail e código em Minha conta.
+
 ## 1.1.0 · Prévia local de 30/11/2026
 
 - Nova janela desktop com controles nativos, identidade visual e salvamento de exportações por diálogo do sistema.

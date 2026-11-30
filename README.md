@@ -70,7 +70,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - **Planejamento** com simulações de recuperação financeira e preço de serviço.
 - **DAS/Fator R avançado** com cenários por anexos.
 - **Autenticação com RBAC básico** (`admin`, `operator`, `viewer`) e gestão de usuários.
-- Gestão de usuários com criação, renomeação, redefinição de senha e exclusão segura (usuário padrão protegido).
+- Cadastro com e-mail, nome de usuário e senha própria, aprovação de novos usuários e recuperação offline.
 
 ### Interface e UX
 
@@ -141,8 +141,6 @@ O script:
 - carrega/gera chave local;
 - inicia a aplicação e abre no navegador.
 
-Na primeira execução, o INFinance cria uma senha aleatória de uso temporário. A janela desktop permite copiá-la no aviso de primeiro acesso. Na versão web, a tela de login aponta para o arquivo local `.infinance-setup`. Entre com o usuário indicado no arquivo, escolha uma nova senha e entre novamente. O arquivo é removido ao concluir a troca.
-
 ### 3) Execução manual (PowerShell)
 
 ```powershell
@@ -154,6 +152,23 @@ python app.py
 
 Aplicação padrão: `http://127.0.0.1:5000`
 
+### Cadastro e recuperação de senha
+
+Para usar o novo fluxo agora, execute o INFinance pelo código-fonte atualizado. Um instalador precisa ser recompilado para incluir estas mudanças.
+
+1. Em uma instalação nova, abra o INFinance no próprio computador e selecione **Criar conta de administrador**. Informe e-mail, nome de usuário e uma senha de 12 a 128 caracteres. Guarde o código de recuperação exibido e entre com o nome de usuário e a senha escolhidos.
+2. Para adicionar outras pessoas, elas selecionam **Criar conta** na tela de login. O administrador confere a identidade de cada pessoa e libera o acesso em **Usuários → Aprovar conta**. O novo usuário começa como leitor, e o administrador pode ajustar seu perfil. As contas aprovadas compartilham a base financeira desta instalação.
+3. Para recuperar o acesso, use **Esqueci minha senha** e informe o e-mail cadastrado e o código de recuperação. A troca encerra as sessões anteriores, invalida o código usado e mostra um novo código para guardar. A recuperação funciona offline. O e-mail identifica a conta e nenhum código é enviado por e-mail.
+4. Quem já tinha uma conta mantém o nome de usuário e a senha atuais. Em **Minha conta**, cadastre o e-mail, confirme a senha atual e gere um código de recuperação. Salvar um novo código invalida o anterior.
+
+Se você perdeu a senha e o código, ou ainda tinha uma conta legada sem código, o responsável com acesso ao arquivo SQLite pode escolher uma nova senha por terminal. Execute o comando na raiz do projeto e use o mesmo diretório de dados da instalação a ser recuperada. A senha é solicitada sem aparecer no terminal.
+
+```powershell
+python -m flask --app app reset-local-password NOME_DE_USUARIO
+```
+
+Para recuperar uma instalação Windows que usa o diretório padrão do desktop, defina antes `$env:INFINANCE_DATA_DIR = Join-Path $env:LOCALAPPDATA 'INFinance'`. Após a recuperação, entre e gere um código em **Minha conta**.
+
 <a id="variaveis-de-ambiente"></a>
 ## ⚙️ Variáveis de ambiente 
 
@@ -163,8 +178,9 @@ Aplicação padrão: `http://127.0.0.1:5000`
 | `INFINANCE_PORT` | Porta de execução | `5000` |
 | `INFINANCE_ALLOW_REMOTE` | Permite bind externo com proxy reverso HTTPS e cookie Secure | `0` / `1` |
 | `INFINANCE_WAITRESS_THREADS` | Número de threads do Waitress no modo produção | `8` |
-| `INFINANCE_ADMIN_USER` | Usuário admin inicial no bootstrap | `admin` |
+| `INFINANCE_ADMIN_USER` | Nome de usuário do administrador no bootstrap automatizado | `admin` |
 | `INFINANCE_ADMIN_PASSWORD` | Senha exclusiva para bootstrap automatizado, com ao menos 12 caracteres | Defina via gerenciador de segredos |
+| `INFINANCE_ADMIN_EMAIL` | E-mail opcional do administrador no bootstrap automatizado | `admin@example.test` |
 | `INFINANCE_SECRET_KEY` | Chave secreta da sessão (prioridade máxima) | `chave_forte` |
 | `SECRET_KEY` | Alternativa para chave secreta | `chave_forte` |
 | `INFINANCE_SESSION_COOKIE_SECURE` | Força cookie secure (`true`/`false`) | `true` |
@@ -173,6 +189,7 @@ Aplicação padrão: `http://127.0.0.1:5000`
 | `INFINANCE_DEMO` | Inclui exemplos somente na criação de uma base nova | `1` |
 
 Se nenhuma chave for informada, o sistema usa `.infinance.secret` como fallback persistente.
+Para uma base nova exposta por um servidor remoto, configure o administrador com as variáveis de bootstrap antes da primeira execução.
 
 <a id="estrutura-do-projeto"></a>
 ## 🗂️ Estrutura do projeto 
@@ -259,7 +276,7 @@ Se você usava o código-fonte e quer manter os dados na versão instalada, ence
 python scripts/backup_database.py "C:\origem\infinance.db" "C:\destino\infinance.db"
 ```
 
-O destino precisa ser novo e seu diretório precisa existir. Antes da primeira migração da versão 1.1, o sistema gera automaticamente um arquivo `infinance-pre-v1-*.db` e verifica a integridade. Para reverter, feche o sistema, preserve o diretório atual inteiro em outro local e copie o backup verificado para `infinance.db` em um diretório de dados novo. Aponte a versão anterior para esse diretório ou recoloque-o no caminho que ela espera. O backup pré-migração contém o estado daquela data. Guarde também a base atual para recuperar lançamentos posteriores à migração.
+O destino precisa ser novo e seu diretório precisa existir. Antes de migrar uma base existente para o esquema de contas v2, o sistema cria e verifica `infinance-pre-v2-*.db`. Para reverter, feche o sistema, preserve o diretório atual inteiro em outro local e copie o backup verificado para `infinance.db` em um diretório de dados novo. Aponte a versão anterior para esse diretório ou recoloque-o no caminho que ela espera. O backup pré-migração contém o estado daquela data. Guarde também a base atual para recuperar lançamentos posteriores à migração.
 
 Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [CHANGELOG.md](CHANGELOG.md).
 

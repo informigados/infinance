@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% from 'account_fields.html' import field, new_password_fields %}
+{% block title %}Recuperar senha · INFinance{% endblock %}
+{% block content %}
+<section class="w-full max-w-md mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
+  <h1 class="if-form-title">Recuperar senha</h1>
+  <p class="if-form-subtitle">Use o e-mail da conta e o código de recuperação que você guardou.</p>
+  <form method="post" class="if-form space-y-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    {{ field('email', 'E-mail', 'email', 'email', email, maxlength=254) }}
+    {{ field('recovery_code', 'Código de recuperação', 'password', maxlength=32) }}
+    {{ new_password_fields() }}
+    <button type="submit" class="if-btn if-btn-primary if-btn-block">Redefinir senha</button>
+  </form>
+  <p class="mt-5 text-sm"><a href="{{ url_for('login') }}" class="underline text-emerald-300">Voltar ao login</a></p>
+</section>
+{% endblock %}

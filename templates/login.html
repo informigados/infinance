@@ -4,8 +4,10 @@
 <section class="w-full max-w-md mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
   <h1 class="if-form-title">Acesso ao INFinance</h1>
   <p class="if-form-subtitle">Entre com seu usuário para acessar o painel financeiro.</p>
-  {% if setup_file %}
-  <p class="mb-4 break-all text-sm text-slate-300">No primeiro acesso, consulte a senha temporária no arquivo local <code>{{ setup_file }}</code>.</p>
+  {% if first_account and registration_available %}
+  <a href="{{ url_for('register_account') }}" class="if-btn if-btn-primary if-btn-block mb-4">Criar conta de administrador</a>
+  {% elif first_account %}
+  <p class="mb-4 text-sm text-amber-200">A instalação precisa de um administrador. Faça a configuração inicial no computador que hospeda o sistema.</p>
   {% endif %}
 
   <form method="post" class="if-form space-y-4">
@@ -23,5 +25,13 @@
 
     <button type="submit" class="if-btn if-btn-primary if-btn-block">Entrar</button>
   </form>
+  <div class="flex flex-wrap justify-between gap-3 mt-5 text-sm text-emerald-300">
+    {% if registration_available and not first_account %}
+    <a href="{{ url_for('register_account') }}" class="underline">Criar conta</a>
+    {% endif %}
+    {% if not first_account %}
+    <a href="{{ url_for('recover_account') }}" class="underline">Esqueci minha senha</a>
+    {% endif %}
+  </div>
 </section>
 {% endblock %}

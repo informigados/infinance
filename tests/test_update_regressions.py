@@ -1,6 +1,7 @@
 import csv
 import io
 import os
+import re
 import sqlite3
 import unittest
 from contextlib import closing
@@ -23,7 +24,9 @@ class UpdateRegressions(unittest.TestCase):
         directory = self.enterContext(TemporaryDirectory(prefix='infinance-regression-'))
         self.database = Path(directory) / 'infinance.db'
         self.setup_file = Path(directory) / '.infinance-setup'
-        self.enterContext(patch.dict(finance.app.config, DATABASE=str(self.database), TESTING=True))
+        self.enterContext(patch.dict(
+            finance.app.config, DATABASE=str(self.database), TESTING=True, ALLOW_LOCAL_SETUP=True,
+        ))
         self.enterContext(patch.object(finance, 'SETUP_PASSWORD_FILE', self.setup_file))
         self.enterContext(patch.dict(os.environ, INFINANCE_ADMIN_PASSWORD='', INFINANCE_DEMO='0'))
         self.enterContext(patch.object(finance, '_LOGIN_ATTEMPTS', finance.OrderedDict()))
@@ -40,32 +43,87 @@ class UpdateRegressions(unittest.TestCase):
         with self.client.session_transaction() as session:
             return session['_csrf_token']
 
-    def login(self, password):
+    def login(self, password, username='admin'):
         return self.client.post('/login', data={
-            '_csrf_token': self.csrf('/login'), 'username': 'admin', 'password': password,
+            '_csrf_token': self.csrf('/login'), 'username': username, 'password': password,
         })
 
-    def setup_password(self):
-        return self.setup_file.read_text(encoding='utf-8').splitlines()[-1].split(': ', 1)[1]
-
-    def test_temporary_password_requires_change_and_revokes_other_sessions(self):
-        temporary = self.setup_password()
-        self.assertNotEqual(temporary, 'Admin@123')
-        self.assertEqual(self.login(temporary).location, '/account/password')
-        other_session = self.client
-        self.client = finance.app.test_client()
-        self.assertEqual(self.login(temporary).location, '/account/password')
-        self.assertEqual(self.client.get('/export/monthly.csv').location, '/account/password')
-        password = 'Ficticia-Atualizada-123'
-        response = self.client.post('/account/password', data={
-            '_csrf_token': self.csrf('/account/password'), 'current_password': temporary, 'password': password,
+    def register(self, username='admin', email='admin@example.test', password='Senha-ficticia-123'):
+        return self.client.post('/register', data={
+            '_csrf_token': self.csrf('/register'), 'username': username, 'email': email,
+            'password': password, 'password_confirmation': password,
         })
-        self.assertEqual(response.location, '/login')
+
+    def code_from(self, response):
+        match = re.search(r'<code id="recovery-code"[^>]*>([A-Za-z0-9_-]{32})</code>', response.get_data(as_text=True))
+        self.assertIsNotNone(match)
+        return match[1]
+
+    def test_first_account_uses_own_password_and_recovery_revokes_sessions(self):
+        password = 'Senha-ficticia-123'
+        registration = self.register(password=password)
+        self.assertEqual(registration.status_code, 201)
+        self.assertEqual(registration.headers['Cache-Control'], 'no-store')
         self.assertFalse(self.setup_file.exists())
-        self.assertEqual(other_session.get('/').location, '/login')
+        code = self.code_from(registration)
+        with finance.app.app_context():
+            user = finance.get_user_by_username('admin')
+            self.assertEqual((user['role'], user['is_approved']), ('admin', 1))
+            self.assertEqual(user['recovery_code_hash'], finance.recovery_code_digest(code))
         self.assertEqual(self.login(password).location, '/')
+        signed_in = self.client
+        self.client = finance.app.test_client()
+        data = {
+            '_csrf_token': self.csrf('/recover'), 'email': 'ADMIN@example.test', 'recovery_code': code,
+            'password': 'Ficticia-Atualizada-123', 'password_confirmation': 'Ficticia-Atualizada-123',
+        }
+        response = self.client.post('/recover', data=data)
+        self.assertNotEqual(self.code_from(response), code)
+        self.assertEqual(signed_in.get('/export/monthly.csv').location, '/login')
+        data['_csrf_token'] = self.csrf('/recover')
+        reused = self.client.post('/recover', data=data)
+        self.assertIn('código de recuperação inválido', reused.get_data(as_text=True))
+        self.assertEqual(self.login(password).location, '/login')
+        self.assertEqual(self.login(data['password']).location, '/')
+
+    def test_first_account_cannot_be_created_from_non_local_request(self):
+        self.assertEqual(self.client.get('/register', environ_overrides={'REMOTE_ADDR': '192.0.2.10'}).status_code, 403)
+        with patch.dict(finance.app.config, ALLOW_LOCAL_SETUP=False):
+            self.assertEqual(self.client.get('/register').status_code, 403)
+        with finance.app.app_context():
+            self.assertEqual(finance.count_users(), 0)
+
+    def test_multiple_accounts_require_approval_and_unique_email(self):
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.login('Senha-ficticia-123').location, '/')
+        admin = self.client
+        self.client = finance.app.test_client()
+        self.assertEqual(self.register('colaborador', 'team@example.test').status_code, 201)
+        duplicate = self.register('outro', 'TEAM@example.test')
+        self.assertIn('Não foi possível cadastrar', duplicate.get_data(as_text=True))
+        self.assertEqual(self.login('Senha-ficticia-123', 'colaborador').location, '/login')
+        self.assertEqual(self.client.get('/export/monthly.csv').location, '/login')
+        with finance.app.app_context():
+            member = finance.get_user_by_username('colaborador')
+        approval = f"/users/{member['id']}/approve"
+        with admin.session_transaction() as session:
+            self.assertIn('user_id', session)
+        self.assertEqual(admin.post(approval, data={}).location, '/')
+        admin.get('/users')
+        with admin.session_transaction() as session:
+            self.assertIn('_csrf_token', session)
+            token = session['_csrf_token']
+        self.assertEqual(admin.post(approval, data={'_csrf_token': token}).location, '/users')
+        self.assertEqual(self.login('Senha-ficticia-123', 'colaborador').location, '/')
+        self.assertEqual(self.client.get('/').status_code, 200)
+        self.assertEqual(self.client.get('/users').location, '/')
+        response = self.client.post('/account', data={
+            '_csrf_token': self.csrf('/account'), 'email': 'new@example.test', 'current_password': 'Senha-ficticia-123',
+        })
+        self.code_from(response)
 
     def test_legacy_database_gets_a_verified_pre_migration_backup(self):
+        self.assertEqual(self.register().status_code, 201)
         with finance.app.app_context():
             with finance.get_db() as db:
                 db.execute("UPDATE users SET password_hash = ? WHERE id = 1", (generate_password_hash('Admin@123'),))
@@ -73,17 +131,45 @@ class UpdateRegressions(unittest.TestCase):
                 db.execute('ALTER TABLE transactions DROP COLUMN invoice_number')
                 db.execute('PRAGMA user_version = 0')
         self.initialize()
-        self.assertEqual(self.login(self.setup_password()).location, '/account/password')
-        backup, = self.database.parent.glob('infinance-pre-v1-*.db')
+        self.assertEqual(self.login('Admin@123').location, '/login')
+        reset = finance.app.test_cli_runner().invoke(
+            args=['reset-local-password', 'admin'], input='Nova-Senha-Local-123\nNova-Senha-Local-123\n',
+        )
+        self.assertEqual(reset.exit_code, 0, reset.output)
+        self.assertEqual(self.login('Nova-Senha-Local-123').location, '/')
+        backup, = self.database.parent.glob('infinance-pre-v2-*.db')
         restored = backup_database(backup, self.database.with_name('restored.db'))
         with closing(sqlite3.connect(restored)) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT amount FROM expenses WHERE description = 'QA'").fetchone()[0], 42)
             self.assertTrue(check_password_hash(db.execute('SELECT password_hash FROM users WHERE id=1').fetchone()[0], 'Admin@123'))
         with finance.app.app_context():
-            self.assertEqual(finance.get_db().execute('PRAGMA user_version').fetchone()[0], 1)
+            self.assertEqual(finance.get_db().execute('PRAGMA user_version').fetchone()[0], 2)
             self.assertEqual(finance.fetch_one("SELECT amount FROM expenses WHERE description = 'QA'")[0], 42)
             finance.get_db().execute('SELECT invoice_number FROM transactions')
+
+    def test_version_one_accounts_keep_their_access_and_can_add_email(self):
+        original_password = 'Ficticia-Legada-123'
+        with finance.app.app_context():
+            with finance.get_db() as db:
+                db.execute('DROP INDEX idx_users_email')
+                for column in ('email', 'recovery_code_hash', 'is_approved'):
+                    db.execute(f'ALTER TABLE users DROP COLUMN {column}')
+                db.execute(
+                    "INSERT INTO users (username, password_hash, role, created_at) VALUES ('admin', ?, 'admin', '2026-11-01')",
+                    (generate_password_hash(original_password),),
+                )
+                db.execute('PRAGMA user_version = 1')
+        self.initialize()
+        self.assertEqual(self.login(original_password).location, '/')
+        response = self.client.post('/account', data={
+            '_csrf_token': self.csrf('/account'), 'email': 'legacy@example.test', 'current_password': original_password,
+        })
+        self.code_from(response)
+        backup, = self.database.parent.glob('infinance-pre-v2-*.db')
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
+            self.assertNotIn('email', [column[1] for column in db.execute('PRAGMA table_info(users)')])
 
     def test_received_totals_exclude_pending_and_partial_rows(self):
         with finance.app.app_context():
@@ -115,10 +201,8 @@ class UpdateRegressions(unittest.TestCase):
                 workbook.close()
 
     def test_planning_examples(self):
-        with self.client.session_transaction() as session, finance.app.app_context():
-            user = finance.get_user_by_username('admin')
-            finance.execute('UPDATE users SET must_change_password = 0 WHERE id = ?', (user['id'],))
-            session.update(user_id=user['id'], credential_tag=finance.credential_tag(user['password_hash']))
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.login('Senha-ficticia-123').location, '/')
         csrf = self.csrf('/planning')
         deficit = self.client.post('/planning', data={
             '_csrf_token': csrf, 'calculator': 'recovery', 'recurring': '2000', 'additional': '900',

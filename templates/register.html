@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% from 'account_fields.html' import field, new_password_fields %}
+{% block title %}Criar conta · INFinance{% endblock %}
+{% block content %}
+<section class="w-full max-w-md mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
+  <h1 class="if-form-title">{{ 'Criar conta de administrador' if first_account else 'Criar conta' }}</h1>
+  <p class="if-form-subtitle">
+    {% if first_account %}Esta conta administra o INFinance nesta instalação.
+    {% else %}Um administrador precisa aprovar seu cadastro para liberar o acesso.{% endif %}
+  </p>
+  <form method="post" class="if-form space-y-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    {{ field('email', 'E-mail', 'email', 'email', email, maxlength=254) }}
+    {{ field('username', 'Nome de usuário', autocomplete='username', value=username, minlength=3, maxlength=40) }}
+    {{ new_password_fields() }}
+    <button type="submit" class="if-btn if-btn-primary if-btn-block">Criar conta</button>
+  </form>
+  <p class="mt-5 text-sm"><a href="{{ url_for('login') }}" class="underline text-emerald-300">Voltar ao login</a></p>
+</section>
+{% endblock %}

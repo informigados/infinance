@@ -22,10 +22,12 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, flash, g, redirect, render_template, request, send_file, session, url_for
+import click
+from flask import Flask, Response, abort, flash, g, redirect, render_template, request, send_file, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from core.access_control import VALID_ROLES, has_permission
+from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery_code_digest, valid_email, valid_password
 from core.database_backup import backup_database
 from core.planning import parse_number, recovery_scenario, service_price
 
@@ -75,11 +77,12 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
 _LOGIN_ATTEMPTS: OrderedDict[str, tuple[float, int]] = OrderedDict()
+_DUMMY_PASSWORD_HASH = generate_password_hash(secrets.token_urlsafe(24))
 
 AUTHORS = [
     {
@@ -101,6 +104,8 @@ AUTHORS = [
 PUBLIC_ENDPOINTS = {
     'static',
     'login',
+    'register_account',
+    'recover_account',
     'favicon_legacy',
 }
 
@@ -123,11 +128,11 @@ POST_LOGIN_SESSION_KEY = '_post_login_endpoint'
 ADMIN_ENDPOINTS = {
     'users',
     'update_user_role',
-    'reset_user_password',
+    'approve_user',
 }
 
 WRITE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
-WRITE_EXEMPT_ENDPOINTS = {'logout', 'change_password', 'simulator', 'das_advanced', 'planning'}
+WRITE_EXEMPT_ENDPOINTS = {'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'planning'}
 CLIENTS_PER_PAGE = 12
 SERVICES_PER_PAGE = 12
 TRANSACTIONS_PER_PAGE = 20
@@ -177,6 +182,7 @@ app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = resolve_session_cookie_secure()
 app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
+app.config['ALLOW_LOCAL_SETUP'] = False
 
 SERVICE_TYPES = {
     'operacional': {'label': 'Operacional / Gestão / Suporte', 'default_rate': 0.06},
@@ -257,6 +263,11 @@ DAS_BRACKETS = {
 }
 
 ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
+    'users': {
+        'email': 'TEXT',
+        'is_approved': 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))',
+        'recovery_code_hash': 'TEXT',
+    },
     'transactions': {
         'status': "TEXT NOT NULL DEFAULT 'recebido'",
         'invoice_number': 'TEXT',
@@ -313,7 +324,7 @@ def init_db() -> None:
         if cur.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchone():
             database = Path(app.config['DATABASE'])
             timestamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-            backup_database(database, database.with_name(f'infinance-pre-v1-{timestamp}.db'))
+            backup_database(database, database.with_name(f'infinance-pre-v{SCHEMA_VERSION}-{timestamp}.db'))
         schema = '''
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -403,11 +414,15 @@ def init_db() -> None:
         ensure_column(cur, 'services', 'annex', "TEXT NOT NULL DEFAULT 'III'")
         ensure_column(cur, 'services', 'factor_r_applicable', 'INTEGER NOT NULL DEFAULT 1')
 
-        seed_data(cur)
-        cur.execute('PRAGMA user_version = 1')
+        ensure_column(cur, 'users', 'email', 'TEXT')
+        ensure_column(cur, 'users', 'is_approved', 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))')
+        ensure_column(cur, 'users', 'recovery_code_hash', 'TEXT')
+        cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)')
+        seed_data(cur, version)
+        cur.execute('PRAGMA user_version = 2')
 
 
-def seed_data(cur: sqlite3.Cursor) -> None:
+def seed_data(cur: sqlite3.Cursor, previous_version: int) -> None:
     user_count = cur.execute('SELECT COUNT(*) AS total FROM users').fetchone()['total']
     client_count = cur.execute('SELECT COUNT(*) AS total FROM clients').fetchone()['total']
     service_count = cur.execute('SELECT COUNT(*) AS total FROM services').fetchone()['total']
@@ -417,30 +432,29 @@ def seed_data(cur: sqlite3.Cursor) -> None:
     now = datetime.now().isoformat(timespec='seconds')
     today = datetime.now().strftime('%Y-%m-%d')
 
-    if user_count == 0:
+    admin_password = os.getenv('INFINANCE_ADMIN_PASSWORD')
+    if user_count == 0 and admin_password:
         admin_username = get_default_system_username()
-        admin_password = os.getenv('INFINANCE_ADMIN_PASSWORD')
-        must_change_password = not admin_password
-        if admin_password and (len(admin_password.strip()) < 12 or admin_password == 'Admin@123'):
-            raise ValueError('INFINANCE_ADMIN_PASSWORD deve ter pelo menos 12 caracteres e ser exclusiva.')
-        if not admin_password:
-            admin_password = write_setup_password(admin_username)
+        admin_email = normalize_email(os.getenv('INFINANCE_ADMIN_EMAIL', ''))
+        if not valid_password(admin_password):
+            raise ValueError('INFINANCE_ADMIN_PASSWORD deve ter de 12 a 128 caracteres.')
+        if admin_email and not valid_email(admin_email):
+            raise ValueError('INFINANCE_ADMIN_EMAIL inválido.')
 
         cur.execute(
-            '''INSERT INTO users (username, password_hash, role, must_change_password, created_at)
-               VALUES (?, ?, 'admin', ?, ?)''',
-            (admin_username, generate_password_hash(admin_password), must_change_password, now),
+            '''INSERT INTO users (username, email, password_hash, role, created_at)
+               VALUES (?, ?, ?, 'admin', ?)''',
+            (admin_username, admin_email or None, generate_password_hash(admin_password), now),
         )
     elif (legacy_admin := cur.execute(
         "SELECT id, username, password_hash FROM users WHERE role = 'admin' AND id = 1"
     ).fetchone()) and check_password_hash(legacy_admin['password_hash'], 'Admin@123'):
-        password = write_setup_password(legacy_admin['username'])
         cur.execute(
             'UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?',
-            (generate_password_hash(password), legacy_admin['id']),
+            (generate_password_hash(secrets.token_urlsafe(32)), legacy_admin['id']),
         )
 
-    demo = user_count == 0 and os.getenv('INFINANCE_DEMO') == '1'
+    demo = previous_version == 0 and user_count == 0 and os.getenv('INFINANCE_DEMO') == '1'
     if demo and client_count == 0:
         cur.executemany(
             'INSERT INTO clients (name, person_type, notes, created_at) VALUES (?, ?, ?, ?)',
@@ -508,14 +522,6 @@ def seed_data(cur: sqlite3.Cursor) -> None:
             ),
         )
 
-def write_setup_password(username: str) -> str:
-    password = secrets.token_urlsafe(24)
-    with open(SETUP_PASSWORD_FILE, 'w', encoding='utf-8',
-              opener=lambda path, flags: os.open(path, flags, 0o600)) as credentials:
-        credentials.write(f'Usuário: {username}\nSenha temporária: {password}\n')
-    return password
-
-
 def fetch_all(query: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
     return get_db().execute(query, params).fetchall()
 
@@ -540,14 +546,7 @@ def get_default_system_username() -> str:
 
 
 def is_protected_system_user(user_row: sqlite3.Row | dict[str, Any] | None) -> bool:
-    if user_row is None:
-        return False
-    try:
-        user_id = int(user_row['id'])
-    except (TypeError, ValueError, KeyError):
-        user_id = 0
-    username = normalize_username(str(user_row.get('username', '') if isinstance(user_row, dict) else user_row['username']))
-    return user_id == 1 or username == get_default_system_username()
+    return user_row is not None and user_row['id'] == 1 and user_row['role'] == 'admin'
 
 
 def count_users() -> int:
@@ -574,7 +573,10 @@ def get_current_user() -> dict[str, Any] | None:
         return None
 
     row = get_user_by_id(int(user_id))
-    if row is None or session.get('credential_tag') != credential_tag(row['password_hash']):
+    if (
+        row is None or not row['is_approved'] or not has_permission(row['role'], 'read')
+        or session.get('credential_tag') != credential_tag(row['password_hash'])
+    ):
         session.clear()
         g.current_user_cache = None
         return None
@@ -1346,8 +1348,8 @@ def verify_csrf() -> Response | None:
     provided = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token')
     if not expected or not provided or not secrets.compare_digest(expected.encode(), provided.encode()):
         flash(CSRF_EXPIRED_MESSAGE, 'error')
-        if request.endpoint == 'login':
-            return redirect(url_for('login'))
+        if request.endpoint in {'login', 'register_account', 'recover_account'}:
+            return redirect(url_for(request.endpoint))
         return redirect(url_for('dashboard'))
 
     return None
@@ -1447,12 +1449,16 @@ def login() -> str:
         password = request.form.get('password', '')
         user = get_user_by_username(username)
 
-        if user is None or not check_password_hash(user['password_hash'], password):
+        password_hash = user['password_hash'] if user is not None else _DUMMY_PASSWORD_HASH
+        if len(password) > 128 or not check_password_hash(password_hash, password) or user is None:
             flash('Credenciais inválidas.', 'error')
             return redirect(url_for('login'))
 
         with _LOGIN_LOCK:
             _LOGIN_ATTEMPTS.pop(address, None)
+        if not user['is_approved']:
+            flash('Sua conta aguarda a aprovação de um administrador.', 'error')
+            return redirect(url_for('login'))
         target = consume_post_login_target()
         session.clear()
         sign_in_user(user)
@@ -1461,7 +1467,10 @@ def login() -> str:
             return redirect(url_for('change_password'))
         return redirect(target)
 
-    return render_template('login.html', setup_file=SETUP_PASSWORD_FILE if SETUP_PASSWORD_FILE.exists() else None)
+    first_account = count_users() == 0
+    return render_template(
+        'login.html', first_account=first_account, registration_available=not first_account or can_create_first_account(),
+    )
 
 
 def reserve_login_attempt(address: str) -> int:
@@ -1478,15 +1487,145 @@ def reserve_login_attempt(address: str) -> int:
     return 0
 
 
+def can_create_first_account() -> bool:
+    host = request.host
+    if host.startswith('['):
+        host = host.partition(']')[0][1:]
+    else:
+        host = host.partition(':')[0]
+    return (
+        app.config['ALLOW_LOCAL_SETUP'] and is_loopback_host(request.remote_addr or '') and is_loopback_host(host)
+    )
+
+
+def password_form_error(password: str) -> str | None:
+    if not valid_password(password):
+        return 'Escolha uma senha com 12 a 128 caracteres.'
+    if password != request.form.get('password_confirmation'):
+        return 'As senhas informadas precisam ser iguais.'
+    return None
+
+
+def auth_form_limit(scope: str) -> None:
+    retry_after = reserve_login_attempt(f'{scope}:{request.remote_addr or ""}')
+    if retry_after:
+        abort(Response(
+            'Muitas tentativas. Aguarde e tente novamente.',
+            status=429, headers={'Retry-After': str(retry_after)}, mimetype='text/plain',
+        ))
+
+
+@app.route('/register', methods=['GET', 'POST'])
+def register_account():
+    if get_current_user() is not None:
+        return redirect(url_for('account_settings'))
+    first_account = count_users() == 0
+    if first_account and not can_create_first_account():
+        abort(403)
+    username = normalize_username(request.form.get('username', ''))
+    email = normalize_email(request.form.get('email', ''))
+    if request.method == 'POST':
+        auth_form_limit('register')
+        password = request.form.get('password', '')
+        if not USERNAME.fullmatch(username) or not valid_email(email):
+            flash('Informe um e-mail válido e um nome de usuário de 3 a 40 caracteres com letras, números, ponto, hífen ou sublinhado.', 'error')
+        elif error := password_form_error(password):
+            flash(error, 'error')
+        else:
+            code, digest = new_recovery_code()
+            password_hash = generate_password_hash(password)
+            db = get_db()
+            try:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    first_account = count_users() == 0
+                    if first_account and not can_create_first_account():
+                        abort(403)
+                    db.execute(
+                        '''INSERT INTO users (username, email, password_hash, role, is_approved,
+                                              recovery_code_hash, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                        (username, email, password_hash, 'admin' if first_account else 'viewer',
+                         int(first_account), digest, datetime.now().isoformat(timespec='seconds')),
+                    )
+            except sqlite3.IntegrityError:
+                flash('Não foi possível cadastrar a conta. Verifique o e-mail e o nome de usuário ou use a recuperação de senha.', 'error')
+            else:
+                return render_template(
+                    'recovery_code.html', code=code, pending=not first_account, continue_url=url_for('login'),
+                ), 201
+    return render_template('register.html', first_account=first_account, username=username, email=email)
+
+
+@app.route('/recover', methods=['GET', 'POST'])
+def recover_account():
+    if get_current_user() is not None:
+        return redirect(url_for('account_settings'))
+    email = normalize_email(request.form.get('email', ''))
+    if request.method == 'POST':
+        auth_form_limit('recover')
+        code = request.form.get('recovery_code', '').strip()
+        password = request.form.get('password', '')
+        if error := password_form_error(password):
+            flash(error, 'error')
+        elif not valid_email(email) or not re.fullmatch(r'[A-Za-z0-9_-]{32}', code):
+            flash('E-mail ou código de recuperação inválido.', 'error')
+        else:
+            new_code, new_digest = new_recovery_code()
+            cursor = execute(
+                '''UPDATE users SET password_hash = ?, must_change_password = 0, recovery_code_hash = ?
+                   WHERE email = ? COLLATE NOCASE AND recovery_code_hash = ?''',
+                (generate_password_hash(password), new_digest, email, recovery_code_digest(code)),
+            )
+            if cursor.rowcount:
+                session.clear()
+                return render_template(
+                    'recovery_code.html', code=new_code, recovered=True, continue_url=url_for('login'),
+                )
+            flash('E-mail ou código de recuperação inválido.', 'error')
+    return render_template('recover.html', email=email)
+
+
+@app.route('/account', methods=['GET', 'POST'])
+def account_settings():
+    user = get_user_by_id(get_current_user()['id'])
+    email = user['email'] or ''
+    if request.method == 'POST':
+        auth_form_limit('account')
+        email = normalize_email(request.form.get('email', ''))
+        current = request.form.get('current_password', '')
+        if not valid_email(email):
+            flash('Informe um e-mail válido.', 'error')
+        elif len(current) > 128 or not check_password_hash(user['password_hash'], current):
+            flash('A senha atual está incorreta.', 'error')
+        else:
+            code, digest = new_recovery_code()
+            try:
+                cursor = execute(
+                    '''UPDATE users SET email = ?, recovery_code_hash = ?
+                       WHERE id = ? AND password_hash = ? AND is_approved = 1''',
+                    (email, digest, user['id'], user['password_hash']),
+                )
+            except sqlite3.IntegrityError:
+                get_db().rollback()
+                flash('Este e-mail já está associado a uma conta.', 'error')
+            else:
+                if not cursor.rowcount:
+                    session.clear()
+                    return redirect(url_for('login'))
+                return render_template('recovery_code.html', code=code, continue_url=url_for('account_settings'))
+    return render_template('account.html', user=user, email=email)
+
+
 @app.route('/account/password', methods=['GET', 'POST'])
 def change_password():
     user = get_user_by_id(get_current_user()['id'])
     if request.method == 'POST':
         current = request.form.get('current_password', '')
         password = request.form.get('password', '')
-        if not check_password_hash(user['password_hash'], current):
+        if len(current) > 128 or not check_password_hash(user['password_hash'], current):
             flash('A senha atual está incorreta.', 'error')
-        elif not 12 <= len(password) <= 128 or password == current:
+        elif not valid_password(password) or password == current:
             flash('Escolha uma nova senha diferente, com 12 a 128 caracteres.', 'error')
         else:
             cursor = execute(
@@ -1496,15 +1635,39 @@ def change_password():
             if not cursor.rowcount:
                 session.clear()
                 return redirect(url_for('login'))
-            if is_protected_system_user(user):
-                try:
-                    SETUP_PASSWORD_FILE.unlink(missing_ok=True)
-                except OSError:
-                    app.logger.warning('Não foi possível remover o arquivo de senha temporária.')
+            remove_legacy_setup_file(user)
             session.clear()
             flash('Senha alterada. Entre novamente.', 'success')
             return redirect(url_for('login'))
     return render_template('change_password.html')
+
+
+@app.cli.command('reset-local-password')
+@click.argument('username')
+def reset_local_password(username):
+    user = get_user_by_username(username)
+    if user is None:
+        raise click.ClickException('Usuário não encontrado nesta base de dados.')
+    password = click.prompt('Nova senha', hide_input=True, confirmation_prompt=True)
+    if not valid_password(password):
+        raise click.ClickException('Escolha uma senha com 12 a 128 caracteres.')
+    cursor = execute(
+        '''UPDATE users SET password_hash = ?, must_change_password = 0, recovery_code_hash = NULL
+           WHERE id = ?''',
+        (generate_password_hash(password), user['id']),
+    )
+    if not cursor.rowcount:
+        raise click.ClickException('Usuário não encontrado nesta base de dados.')
+    remove_legacy_setup_file(user)
+    click.echo('Senha alterada. Entre novamente e gere um código de recuperação em Minha conta.')
+
+
+def remove_legacy_setup_file(user):
+    if is_protected_system_user(user):
+        try:
+            SETUP_PASSWORD_FILE.unlink(missing_ok=True)
+        except OSError:
+            app.logger.warning('Não foi possível remover o arquivo legado de senha temporária.')
 
 
 @app.route('/logout', methods=['POST'])
@@ -1514,42 +1677,18 @@ def logout() -> Response:
     return redirect(url_for('login'))
 
 
-@app.route('/users', methods=['GET', 'POST'])
+@app.route('/users')
 @admin_required
 def users() -> str:
-    if request.method == 'POST':
-        username = normalize_username(request.form.get('username', ''))
-        role = (request.form.get('role', 'viewer') or 'viewer').strip().lower()
-        password = request.form.get('password', '')
-
-        if not username or len(username) < 3:
-            flash('Informe um usuário com ao menos 3 caracteres.', 'error')
-            return redirect(url_for('users'))
-        if role not in VALID_ROLES:
-            flash('Perfil inválido.', 'error')
-            return redirect(url_for('users'))
-        if len(password) < 8:
-            flash('Senha deve ter no mínimo 8 caracteres.', 'error')
-            return redirect(url_for('users'))
-        if get_user_by_username(username) is not None:
-            flash('Usuário já existe.', 'error')
-            return redirect(url_for('users'))
-
-        execute(
-            '''INSERT INTO users (username, password_hash, role, must_change_password, created_at)
-               VALUES (?, ?, ?, 1, ?)''',
-            (username, generate_password_hash(password), role, datetime.now().isoformat(timespec='seconds')),
-        )
-        flash('Usuário criado com sucesso.', 'success')
-        return redirect(url_for('users'))
-
-    all_users = fetch_all('SELECT id, username, role, must_change_password, created_at, last_login_at FROM users ORDER BY id ASC')
+    all_users = fetch_all(
+        'SELECT id, username, email, role, is_approved, last_login_at FROM users ORDER BY is_approved, id'
+    )
     total_users = len(all_users)
     users_view: list[dict[str, Any]] = []
     for row in all_users:
         row_data = dict(row)
         row_data['is_protected'] = is_protected_system_user(row)
-        row_data['can_delete'] = (not row_data['is_protected']) and total_users > 1
+        row_data['can_delete'] = not row_data['is_protected'] and row['id'] != get_current_user()['id']
         users_view.append(row_data)
     return render_template('users.html', users=users_view, total_users=total_users)
 
@@ -1563,8 +1702,8 @@ def update_user_username(user_id: int) -> Response:
         return redirect(url_for('users'))
 
     username = normalize_username(request.form.get('username', ''))
-    if not username or len(username) < 3:
-        flash('Informe um usuário com ao menos 3 caracteres.', 'error')
+    if not USERNAME.fullmatch(username):
+        flash('Informe de 3 a 40 caracteres com letras, números, ponto, hífen ou sublinhado.', 'error')
         return redirect(url_for('users'))
 
     existing = get_user_by_username(username)
@@ -1572,7 +1711,12 @@ def update_user_username(user_id: int) -> Response:
         flash('Usuário já existe.', 'error')
         return redirect(url_for('users'))
 
-    execute('UPDATE users SET username = ? WHERE id = ?', (username, user_id))
+    try:
+        execute('UPDATE users SET username = ? WHERE id = ?', (username, user_id))
+    except sqlite3.IntegrityError:
+        get_db().rollback()
+        flash('Usuário já existe.', 'error')
+        return redirect(url_for('users'))
     flash('Usuário atualizado com sucesso.', 'success')
     return redirect(url_for('users'))
 
@@ -1581,8 +1725,8 @@ def update_user_username(user_id: int) -> Response:
 @admin_required
 def update_user_role(user_id: int) -> Response:
     user = get_user_by_id(user_id)
-    if user is None:
-        flash('Usuário não encontrado.', 'error')
+    if user is None or not user['is_approved']:
+        flash('Aprove a conta antes de atribuir um perfil.', 'error')
         return redirect(url_for('users'))
 
     role = (request.form.get('role', user['role']) or user['role']).strip().lower()
@@ -1591,8 +1735,8 @@ def update_user_role(user_id: int) -> Response:
         return redirect(url_for('users'))
 
     current = get_current_user()
-    if current and int(current['id']) == int(user_id) and role != 'admin':
-        flash('Você não pode remover seu próprio perfil administrador.', 'error')
+    if (current['id'] == user_id or is_protected_system_user(user)) and role != 'admin':
+        flash('Você não pode remover seu próprio perfil administrador nem o do administrador inicial.', 'error')
         return redirect(url_for('users'))
 
     execute('UPDATE users SET role = ? WHERE id = ?', (role, user_id))
@@ -1600,24 +1744,16 @@ def update_user_role(user_id: int) -> Response:
     return redirect(url_for('users'))
 
 
-@app.route('/users/<int:user_id>/password', methods=['POST'])
+@app.route('/users/<int:user_id>/approve', methods=['POST'])
 @admin_required
-def reset_user_password(user_id: int) -> Response:
-    user = get_user_by_id(user_id)
-    if user is None:
-        flash('Usuário não encontrado.', 'error')
-        return redirect(url_for('users'))
-
-    password = request.form.get('password', '')
-    if len(password) < 8:
-        flash('Senha deve ter no mínimo 8 caracteres.', 'error')
-        return redirect(url_for('users'))
-
-    execute(
-        'UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?',
-        (generate_password_hash(password), user_id),
+def approve_user(user_id: int) -> Response:
+    cursor = execute(
+        'UPDATE users SET is_approved = 1 WHERE id = ? AND is_approved = 0', (user_id,),
     )
-    flash('Senha redefinida com sucesso.', 'success')
+    if cursor.rowcount:
+        flash('Conta aprovada.', 'success')
+    else:
+        flash('Nenhuma conta pendente encontrada.', 'error')
     return redirect(url_for('users'))
 
 
@@ -1629,8 +1765,8 @@ def delete_user(user_id: int) -> Response:
         flash('Usuário não encontrado.', 'error')
         return redirect(url_for('users'))
 
-    if is_protected_system_user(user):
-        flash('O usuário padrão do sistema é protegido e não pode ser excluído.', 'error')
+    if is_protected_system_user(user) or get_current_user()['id'] == user_id:
+        flash('O administrador inicial e a própria conta não podem ser excluídos por aqui.', 'error')
         return redirect(url_for('users'))
 
     if count_users() <= 1:
@@ -2788,7 +2924,10 @@ if __name__ == '__main__':
         print('[WARN] Defina INFINANCE_ALLOW_REMOTE=1 para liberar acesso remoto conscientemente.')
         host = '127.0.0.1'
     if is_loopback_host(host):
-        app.config.update(TRUSTED_HOSTS=['127.0.0.1', 'localhost', '[::1]'], SESSION_COOKIE_SECURE=False)
+        app.config.update(
+            TRUSTED_HOSTS=['127.0.0.1', 'localhost', '[::1]'], SESSION_COOKIE_SECURE=False,
+            ALLOW_LOCAL_SETUP=not allow_remote,
+        )
     elif not app.config['SESSION_COOKIE_SECURE']:
         raise SystemExit('Para acesso remoto, use HTTPS em um proxy reverso e cookies Secure.')
 

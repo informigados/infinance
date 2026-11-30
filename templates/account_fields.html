@@ -1,0 +1,15 @@
+{% macro field(name, label, type='text', autocomplete='off', value='', minlength=none, maxlength=none) -%}
+<div>
+  <label for="{{ name }}" class="block text-sm text-slate-300 mb-2">{{ label }}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" autocomplete="{{ autocomplete }}" required
+         {% if value %}value="{{ value }}"{% endif %}
+         {% if minlength %}minlength="{{ minlength }}"{% endif %}
+         {% if maxlength %}maxlength="{{ maxlength }}"{% endif %}
+         class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+</div>
+{%- endmacro %}
+
+{% macro new_password_fields() -%}
+{{ field('password', 'Senha (12 a 128 caracteres)', 'password', 'new-password', minlength=12, maxlength=128) }}
+{{ field('password_confirmation', 'Confirme a senha', 'password', 'new-password', minlength=12, maxlength=128) }}
+{%- endmacro %}
