@@ -33,7 +33,7 @@ from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery
 from core.database_backup import backup_database
 from core.planning import compare_debt_payment, parse_number, project_investment, recovery_scenario, service_price
 from core import workspaces as workspace_store
-from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, statement_import
+from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, search, statement_import, tax_register
 from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
 from core.fiscal import RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced
 
@@ -84,7 +84,7 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -126,6 +126,8 @@ POST_LOGIN_ENDPOINTS = {
     'expenses',
     'simulator',
     'das_advanced',
+    'tax_register',
+    'finance_search',
     'monthly_report',
     'planning',
     'users',
@@ -448,6 +450,7 @@ def init_db(db=None, *, primary=True) -> None:
         assets.install_schema(cur)
         agreements.install_schema(cur)
         alerts.install_schema(cur)
+        tax_register.install_schema(cur)
         for table, columns in (
             ('transactions', ('amount_cents', 'expected_pf_tax_cents', 'tax_rate_snapshot', 'cash_account_id')),
             ('expenses', ('amount_cents', 'cash_account_id')),
@@ -1780,6 +1783,22 @@ def dashboard() -> str:
 
     current_month = datetime.now().strftime('%Y-%m')
     month_data = build_monthly_report_data(current_month)
+    today = date.today()
+    db = get_db()
+    accounts = account_balances(db, today.isoformat())
+    cash_position = None
+    if accounts:
+        balance_cents = sum(row['balance_cents'] for row in accounts)
+        reserved_cents = sum(max(0, row['balance_cents']) for row in accounts if row['kind'] == 'reserve')
+        cutoff = (today + timedelta(days=30)).isoformat()
+        committed_cents = sum(row['remaining_cents'] for row in commitment_store.rows_for(db, pending_only=True)
+                              if row['kind'] == 'payable' and row['due_on'] <= cutoff)
+        cash_position = {
+            'balance': balance_cents,
+            'reserved': reserved_cents,
+            'committed': committed_cents,
+            'free': balance_cents - reserved_cents - committed_cents,
+        }
 
     client_total = fetch_one('SELECT COUNT(*) AS total FROM clients')['total']
     service_total = fetch_one('SELECT COUNT(*) AS total FROM services')['total']
@@ -1790,6 +1809,7 @@ def dashboard() -> str:
         transactions=transactions,
         totals=totals,
         month_data=month_data,
+        cash_position=cash_position,
         company=company,
         client_total=client_total,
         service_total=service_total,
@@ -2949,6 +2969,8 @@ assets.register_routes(app, get_db, account_balances)
 agreements.register_routes(app, get_db, parse_month_or_default, month_to_date_range)
 alerts.register_routes(app, get_db, get_current_user, EXPENSE_CATEGORIES, parse_month_or_default,
                        month_to_date_range, account_balances)
+tax_register.register_routes(app, get_db, parse_month_or_none)
+search.register_routes(app, get_db)
 for financial_rule in list(app.url_map.iter_rules()):
     if financial_rule.endpoint not in UNSCOPED_ENDPOINTS:
         WORKSPACE_ENDPOINTS.add(financial_rule.endpoint)

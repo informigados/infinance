@@ -9,6 +9,21 @@
     <p class="text-slate-500 mt-1 text-sm">{{ company.company_name }} · {{ company.employees_count }} funcionário(s) · {{ company.tax_regime }}</p>
   </section>
 
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+    <h2 class="text-xl font-semibold">Caixa e compromissos</h2>
+    {% if cash_position %}
+    <dl class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div><dt><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Saldo em contas</a></dt><dd class="font-semibold break-words">{{ cash_position.balance|reais|currency }}</dd></div>
+      <div><dt><a class="text-emerald-300 underline" href="{{ url_for('assets') }}">Reservas positivas</a></dt><dd class="font-semibold break-words">{{ cash_position.reserved|reais|currency }}</dd></div>
+      <div><dt><a class="text-emerald-300 underline" href="{{ url_for('commitments') }}">A pagar em 30 dias</a></dt><dd class="font-semibold break-words">{{ cash_position.committed|reais|currency }}</dd></div>
+      <div><dt>Caixa livre estimado</dt><dd class="font-semibold break-words {{ 'text-rose-300' if cash_position.free < 0 else 'text-emerald-300' }}">{{ cash_position.free|reais|currency }}</dd></div>
+    </dl>
+    <p class="text-sm text-slate-300">Caixa livre = saldo registrado − reservas positivas − pagamentos em aberto até 30 dias, incluindo os vencidos. Use a projeção para considerar os recebíveis.</p>
+    {% else %}
+    <p class="text-sm text-slate-300"><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Cadastre uma conta</a> para acompanhar o caixa livre e o valor a pagar.</p>
+    {% endif %}
+  </section>
+
   <section class="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">
     <div class="sm:col-span-2 xl:col-span-5">
       <p class="text-xs uppercase tracking-wide text-slate-500">Acumulado total</p>

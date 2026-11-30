@@ -69,6 +69,21 @@ def install_schema(db):
         )
     ''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_debt_commitments ON debt_commitments(debt_id)')
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS debt_agreements (
+            id INTEGER PRIMARY KEY,
+            debt_id INTEGER NOT NULL REFERENCES debts(id),
+            reference TEXT NOT NULL,
+            recorded_on TEXT NOT NULL,
+            actor_id INTEGER NOT NULL,
+            old_cents INTEGER NOT NULL CHECK (old_cents > 0),
+            new_cents INTEGER NOT NULL CHECK (new_cents > 0),
+            first_due_on TEXT NOT NULL,
+            last_due_on TEXT NOT NULL,
+            request_key TEXT NOT NULL UNIQUE
+        )
+    ''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_debt_agreements ON debt_agreements(debt_id, id)')
 
 
 def get_record(db, table, identifier):
@@ -212,7 +227,64 @@ def contract_transition(db, item, action, today):
     raise ValueError('O contrato já passou por esta etapa.')
 
 
+def debt_schedule(db, debt_id):
+    return db.execute('''
+        SELECT c.id, c.nature, c.due_on, x.reason AS cancellation_reason,
+               CASE WHEN x.commitment_id IS NULL THEN c.amount_cents - COALESCE(SUM(
+                   CASE WHEN p.reversed_on IS NULL THEN p.amount_cents ELSE 0 END
+               ), 0) ELSE 0 END AS open_cents,
+               x.commitment_id IS NULL AND COUNT(p.id) = 0 AS replaceable
+        FROM debt_commitments dc JOIN commitments c ON c.id = dc.commitment_id
+        LEFT JOIN commitment_payments p ON p.commitment_id = c.id
+        LEFT JOIN commitment_cancellations x ON x.commitment_id = c.id
+        WHERE dc.debt_id = ? GROUP BY c.id ORDER BY c.due_on, c.id
+    ''', (debt_id,)).fetchall()
+
+
+def renegotiate_debt(db, debt, today):
+    key = f'{debt["id"]}:{request_key()}'
+    reference = request.form.get('reference', '').strip()
+    dates = dated_value('new_due_on')
+    count = request.form.get('new_months', type=int)
+    principal = to_cents(request.form.get('principal', ''))
+    charges = to_cents(request.form.get('charges', ''))
+    if dates < today or count not in range(1, 37) or principal + charges <= 0 or not 1 <= len(reference) <= 180:
+        raise ValueError('Confira o vencimento, prazo, principal, encargos e referência do acordo.')
+    try:
+        due_dates = [plus_months(date.fromisoformat(dates), index).isoformat() for index in range(count)]
+    except ValueError:
+        raise ValueError('A última parcela do acordo está fora da faixa de datas.') from None
+    selected = set(request.form.getlist('replaced_id'))
+    if not selected:
+        raise ValueError('Selecione os vencimentos antigos substituídos pelo acordo.')
+    db.execute('BEGIN IMMEDIATE')
+    if db.execute('SELECT 1 FROM debt_agreements WHERE request_key = ?', (key,)).fetchone():
+        return
+    old_rows = [row for row in debt_schedule(db, debt['id']) if row['replaceable'] and str(row['id']) in selected]
+    if len(old_rows) != len(selected):
+        raise ValueError('Algum vencimento deixou de estar disponível. Confira o cronograma antes de confirmar.')
+    agreement_id = db.execute('''
+        INSERT INTO debt_agreements (debt_id, reference, recorded_on, actor_id, old_cents, new_cents,
+                                     first_due_on, last_due_on, request_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (debt['id'], reference, today, session['user_id'], sum(row['open_cents'] for row in old_rows),
+          count * (principal + charges), due_dates[0], due_dates[-1], key)).lastrowid
+    db.executemany('INSERT INTO commitment_cancellations VALUES (?, ?, ?)',
+                   ((row['id'], today, f'Substituído pela renegociação #{agreement_id}') for row in old_rows))
+    for nature, amount in (('principal', principal), ('operational', charges)):
+        if amount:
+            for index, due in enumerate(due_dates, start=1):
+                commitment_id = insert_commitment(
+                    db, f'{debt["creditor"]} · {debt["label"]}', 'payable', nature, 'financeiro',
+                    due, due, amount, f'debt-agreement:{agreement_id}:{nature}', index, count,
+                )
+                db.execute('INSERT INTO debt_commitments VALUES (?, ?)', (commitment_id, debt['id']))
+
+
 def debt_update(db, debt, action):
+    if action == 'renegotiate':
+        renegotiate_debt(db, debt, date.today().isoformat())
+        return
     if action == 'payoff':
         raw = request.form.get('payoff', '').strip()
         value = to_cents(raw) if raw else None
@@ -359,11 +431,10 @@ def register_routes(app, get_db, parse_month, month_range):
             except ValueError as exc:
                 flash(str(exc), 'error')
             return redirect(url_for('debt_detail', debt_id=debt_id))
-        rows = db.execute('''
-            SELECT c.id, c.nature, c.due_on, c.amount_cents - COALESCE(SUM(p.amount_cents), 0) AS open_cents
-            FROM debt_commitments dc JOIN commitments c ON c.id = dc.commitment_id
-            LEFT JOIN commitment_payments p ON p.commitment_id = c.id AND p.reversed_on IS NULL
-            WHERE dc.debt_id = ? GROUP BY c.id ORDER BY c.due_on, c.id
-        ''', (debt_id,)).fetchall()
+        rows = debt_schedule(db, debt_id)
+        renegotiations = db.execute('SELECT * FROM debt_agreements WHERE debt_id = ? ORDER BY id DESC',
+                                    (debt_id,)).fetchall()
         return render_template('debt_detail.html', debt=debt, rows=rows, total=sum(row['open_cents'] for row in rows),
-                               today=date.today().isoformat(), request_id=uuid4().hex)
+                               today=date.today().isoformat(), request_id=uuid4().hex,
+                               eligible=[row for row in rows if row['replaceable']],
+                               renegotiations=renegotiations, agreement_key=uuid4().hex)

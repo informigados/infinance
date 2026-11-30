@@ -1,5 +1,26 @@
 # Auditoria do INFinance
 
+## Preparação de distribuição e revisão do roadmap
+
+Revisão a partir do commit `c99bea5`. O Controle de DAS mantém histórico de previsão, valor apurado e retificações. Uma competência tem até um compromisso associado. O valor liquidado vem das baixas desse compromisso e uma revisão abaixo das baixas ativas é recusada. O controle registra dados informados pelo usuário. Emissão e declaração continuam no portal oficial. A simulação estima um anexo por vez e não aplica a transição do PGDAS-D de novembro de 2026. [Portal do Simples Nacional](https://www8.receita.fazenda.gov.br/SimplesNacional/aplicacoes.aspx?id=13) · [Comunicado da Receita Federal sobre a atualização do PGDAS-D](https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/novembro/pgdas-d-e-atualizado-para-atender-a-reforma-tributaria-a-partir-de-novembro-de-2026/)
+
+A migração v7 adiciona tabelas de DAS e renegociação com backup verificado. A renegociação substitui itens selecionados sem histórico de baixa e preserva principal, encargos e referências em separado. O backup completo foi restaurado em uma pasta fictícia e testado com login, permissões e registros de um espaço privado.
+
+Os 85 testes automatizados passaram. No Chromium, registrei previsão e apuração de DAS, confirmei um acordo de dívida e encontrei o cadastro na busca sem usar acentos. Quinze rotas autenticadas responderam corretamente em 320, 390, 768 e 1440 px, com 60 verificações sem rolagem horizontal ou erros JavaScript nas páginas verificadas.
+
+No Windows x64, usei Python 3.13, PyInstaller e Inno Setup para testar um pacote local em diretórios temporários com base fictícia. A janela de login, o atalho da área de trabalho, minimizar, maximizar e fechar funcionaram. A desinstalação removeu o atalho e preservou a base. O pacote de teste ficou local.
+
+### Requisitos ainda abertos
+
+| Área | Entrega atual | Pendente para concluir o roadmap |
+| --- | --- | --- |
+| Modelo financeiro | Espaços isolados, centavos, transferências e estornos, baixas, cartões e projeção. Painel de caixa livre com reserva e vencimentos próximos. | Centros de custo, projetos, fornecedores, regime de competência ampliado e trilha geral de alterações. |
+| Operação e recuperação | Conciliação CSV/OFX, busca por espaço, orçamento, cotação de quitação, renegociação registrada e simuladores de recuperação e antecipação. | Recorrências contínuas, correção de extrato, conciliação flexível, comprovantes em arquivo, comparação avalanche/bola de neve e planos de crise persistidos. |
+| Comercial | Propostas, contratos, reajuste, renovação, comparação mensal e alerta de concentração. | Vínculo a clientes, custos diretos e horas por contrato, conversão e margem por cliente. |
+| Fiscal | Estimativa com escopo de 2026 e controle local de DAS apurado com histórico e baixa. | Início de atividade, segregação, retenções, pró-labore, lucros, regras por vigência e integrações oficiais de emissão. |
+| Patrimônio | Avaliações datadas e metas ligadas às reservas. | Carteiras, custos e rendimentos, alocação por finalidade e metas encadeadas. |
+| UX e distribuição | Agenda com exportação ICS, busca global no espaço atual, backup verificado e pipeline de teste dos pacotes nativos. | Notificações nativas, tema claro, auditoria WCAG completa, backup criptografado, assinatura e validação final de distribuição. |
+
 ## Reajustes, renovações e versão
 
 A migração v6 adiciona tabelas de reajustes e renovações. O reajuste vigora a partir da data escolhida e preserva recebíveis cancelados ou com histórico de pagamento, inclusive estornos. A renovação tem vínculo com o contrato anterior e gera recebíveis somente após ativação. As alterações são feitas em transações SQLite com chaves de idempotência.
@@ -16,7 +37,7 @@ A agenda mensal mantém a separação por espaço e exporta compromissos em aber
 
 Os 77 testes passaram. Os casos novos usam bases fictícias para verificar isolamento, migração v4→v5, deduplicação do histórico, conclusão de plano depois da liquidação, seleção de mês e integridade do arquivo ICS. No Chromium, registrei um acompanhamento e baixei a agenda. As duas telas renderizaram em 320, 760 e 1440 px sem rolagem horizontal.
 
-## Evolução financeira de 30/11/2026
+## Registro histórico da evolução financeira de 30/11/2026
 
 Comparação com a revisão `933130e`, que já incluía contas com aprovação, recuperação local e permissões globais. As contas e os lançamentos antigos ficam na área compartilhada. Os novos espaços têm arquivos SQLite independentes e a base principal registra a titularidade, os acessos e as transferências entre espaços.
 

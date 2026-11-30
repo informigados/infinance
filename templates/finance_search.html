@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Busca · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <h1 class="if-form-title">Buscar no espaço financeiro</h1>
+  <form method="get" role="search" class="flex flex-wrap items-end gap-3">
+    <div class="min-w-0 flex-1">
+      <label for="finance-query" class="block text-sm mb-2">Nome, descrição ou número de nota</label>
+      <input id="finance-query" type="search" name="q" value="{{ query }}" minlength="2" maxlength="80" required class="w-full rounded-xl bg-slate-900 border border-slate-700 px-4 py-2">
+    </div>
+    <button type="submit" class="if-btn if-btn-primary">Buscar</button>
+  </form>
+  {% if query and not searched %}<p>Informe pelo menos dois caracteres.</p>{% endif %}
+  {% if searched and not groups %}<p>Nenhum resultado neste espaço.</p>{% endif %}
+  {% for label, endpoint, id_param, rows, truncated in groups %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+    <h2 class="text-lg font-semibold">{{ label }}</h2>
+    <ul class="space-y-2">
+      {% for row in rows %}
+      <li class="break-words"><a class="text-emerald-300 underline" href="{{ url_for(endpoint, **{id_param: row.id}) }}">{{ row.title }}</a>{% if row.detail %} · {{ row.detail }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% if truncated %}<p class="text-sm text-slate-300">Há outros resultados. Refine o termo para encontrá-los.</p>{% endif %}
+  </section>
+  {% endfor %}
+</section>
+{% endblock %}

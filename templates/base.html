@@ -60,6 +60,7 @@
           <a href="{{ url_for('workspaces') }}" class="underline text-emerald-300">Espaços financeiros</a>
           {% if active_workspace %}<span> · {{ active_workspace.name }} ({{ active_workspace.kind }})</span>
           {% elif show_workspace %}<span> · Área compartilhada</span>{% endif %}
+          <a href="{{ url_for('finance_search') }}" class="ml-3 underline text-emerald-300">Buscar</a>
         </div>
         <nav id="site-nav-desktop" class="hidden md:flex flex-wrap gap-2 text-xs sm:text-sm items-center mt-4">
           <a href="{{ url_for('dashboard') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'dashboard' else nav_idle }}">Dashboard</a>

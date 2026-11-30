@@ -69,7 +69,9 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - Orçamento mensal por categoria, conciliação de CSV e OFX, metas de reserva e avaliações de patrimônio.
 - Propostas com ativação de contratos, cronograma de recebíveis, reajustes por vigência, renovações vinculadas e comparação entre contratado e recebido.
 - Cadastro de dívidas com credor, CET informado, cotação de quitação e cronograma de principal e encargos.
+- Registro de renegociações já acordadas, com histórico e substituição de vencimentos selecionados no caixa projetado.
 - Alertas locais com acompanhamento e histórico, agenda de vencimentos e lembretes exportáveis em ICS.
+- Busca por espaço de nomes, descrições e números de nota em clientes, serviços, entradas, despesas, compromissos, contratos e dívidas.
 
 ### Gestão e inteligência
 
@@ -79,6 +81,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - **Planejamento** com simulações de recuperação financeira e preço de serviço.
 - Simulações de antecipação de dívida e investimento com premissas informadas pelo usuário.
 - **DAS/Fator R avançado** com cenários por anexos.
+- **Controle de DAS** com previsão gerencial, valores apurados, revisões e baixas por competência. A apuração e a emissão oficiais são feitas no PGDAS-D. [Portal do Simples Nacional](https://www8.receita.fazenda.gov.br/SimplesNacional/aplicacoes.aspx?id=13)
 - **Autenticação com RBAC básico** (`admin`, `operator`, `viewer`) e gestão de usuários.
 - Cadastro com e-mail, nome de usuário e senha própria, aprovação de novos usuários e recuperação offline.
 
@@ -266,7 +269,7 @@ Saída esperada:
 
 ### Linux e macOS
 
-A matriz [Instaladores desktop](.github/workflows/desktop.yml) prepara builds nativos para Windows x64, Linux Ubuntu 24.04 AMD64 e macOS 14+ (Intel e Apple Silicon). O Linux usa um pacote `.deb`; no macOS, o `.dmg` permite arrastar o aplicativo para Aplicativos. A matriz salva os pacotes e o SHA-256 como artefatos de CI.
+A matriz [Instaladores desktop](.github/workflows/desktop.yml) testa os pacotes nativos em Windows x64, Ubuntu 24.04 AMD64 e macOS 15 (Intel e Apple Silicon). Roda ao mudar arquivos de empacotamento na branch `main` ou por acionamento manual. Os pacotes e checksums ficam nos executores de teste por padrão. O envio como artefato do Actions é opcional e separado da publicação de uma release.
 
 ### Dados, atualização e reversão
 
@@ -277,13 +280,13 @@ A matriz [Instaladores desktop](.github/workflows/desktop.yml) prepara builds na
 | macOS instalado | `~/Library/Application Support/INFinance` |
 | Código-fonte | Raiz do projeto |
 
-Para mover os dados entre o código-fonte e a versão instalada, encerre o sistema e copie o diretório de dados completo antes de abrir o destino. Preserve `infinance.db`, `espacos/` e `.infinance.secret` em local privado.
+Para mover os dados entre instalações ou verificar uma restauração, encerre o sistema e copie o diretório de dados com o comando abaixo. O destino precisa ser novo e o diretório pai precisa existir. O comando verifica a base principal e todas as bases privadas cadastradas, e preserva o segredo local quando presente.
 
 ```powershell
-python scripts/backup_database.py "C:\origem\infinance.db" "C:\destino\infinance.db"
+python scripts/backup_database.py --installation "C:\origem\INFinance" "C:\backups\INFinance"
 ```
 
-O destino precisa ser novo e seu diretório precisa existir. Para reverter, feche o sistema, preserve o diretório atual inteiro em outro local e copie o backup pré-migração verificado para `infinance.db` em um diretório de dados novo. Aponte a versão anterior para esse diretório ou recoloque-o no caminho que ela espera. O backup contém o estado daquela data. Guarde também a base atual para recuperar lançamentos posteriores à migração.
+Para restaurar, use o mesmo comando com o backup como origem e abra o aplicativo apontando `INFINANCE_DATA_DIR` para o diretório restaurado. Para voltar à versão anterior depois de uma migração, use o backup completo feito antes de abrir a versão nova. Guarde o backup em local privado e preserve a base atual para recuperar lançamentos posteriores. Os arquivos da cópia usam o formato SQLite original.
 
 Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [CHANGELOG.md](CHANGELOG.md).
 
@@ -294,12 +297,13 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Registre uma parcela ou previsão em **Compromissos**. Uma liquidação pode ser parcial e precisa indicar a conta. Use **Cartões** para registrar compras e baixar a fatura. Registre o mesmo pagamento uma vez, pela fatura ou pelo compromisso correspondente. **Contas** mostra os saldos registrados, **Compromissos** projeta valores em aberto e o **Relatório mensal** apresenta o resultado operacional legado e um quadro separado do caixa vinculado a contas.
 - Em **Orçamento**, compare o limite com despesas registradas e pagamentos operacionais da categoria. Em **Conciliação bancária**, use um CSV UTF-8 com referência estável por linha, data, descrição e valor com sinal, ou um OFX de uma única conta em BRL. Confira o lote e associe os movimentos de mesma data e valor. O OFX usa a referência bancária FITID para deduplicar. Importar ou retirar o lote altera só a conciliação. [Especificações OFX](https://financialdataexchange.org/about-fdx/ofx-work-group/)
 - Em **Contratos**, ative uma proposta aceita para gerar os recebíveis. Use **Reajustar recebíveis** para informar o novo valor e a vigência a partir de hoje. O reajuste preserva os recebíveis anteriores à vigência, os cancelados e todos os que têm histórico de pagamento. **Preparar renovação** cria uma proposta vinculada com primeiro vencimento depois do último do contrato anterior. Ative essa proposta quando for aceita. Ao encerrar um contrato, os recebíveis futuros sem baixa ativa saem da projeção.
-- Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos e registre principal e encargos em lançamentos distintos.
+- Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos. Para registrar um acordo confirmado, selecione os vencimentos substituídos e informe os valores por parcela para principal e encargos. Vencimentos com histórico de baixa ficam preservados.
 - Em **Patrimônio**, cadastre os ativos externos e as obrigações que ainda não estão representados nas contas. A avaliação mais recente de cada item compõe o patrimônio estimado. Uma meta por conta de reserva acompanha os fundos já existentes nessa conta.
-- Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta. O acompanhamento fica no histórico do espaço.
+- Em **DAS/Fator R → Controle de DAS**, registre a previsão e depois informe o valor apurado, o vencimento e a referência. Registre o pagamento no compromisso vinculado e use o mesmo cadastro para retificar o total. Se já registrou um pagamento antigo em Despesas ou em outro compromisso, confira o lançamento existente antes de dar uma nova baixa.
+- Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido, concentração dos recebimentos registrados e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta.
 - Em **Agenda de vencimentos**, consulte o mês ou baixe um arquivo ICS dos compromissos em aberto. O arquivo inclui lembretes para um dia antes. Importe-o em um calendário compatível para receber os lembretes. O arquivo é uma cópia do mês selecionado. Mudanças feitas depois no INFinance exigem uma nova exportação e conferência no calendário. [Padrão iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 
-A migração v6 acrescenta o histórico de reajustes e os vínculos de renovação. Bases anteriores à v5 também recebem o histórico de alertas e os identificadores da agenda. Bases anteriores à v4 passam pela conversão de entradas e despesas legadas em centavos. O backup antes da migração da base principal usa o nome `infinance-pre-v6-*.db`. Os espaços privados ficam em `espacos/` e os backups de migração usam o identificador do espaço no nome. Para um backup completo, feche a aplicação e copie o diretório de dados inteiro. Restaure o conjunto da mesma cópia para preservar permissões e transferências entre espaços.
+A migração v7 acrescenta as tabelas de DAS e renegociação. Bases anteriores à v6 também recebem o histórico de reajustes e os vínculos de renovação. Bases anteriores à v5 recebem o histórico de alertas e os identificadores da agenda. Bases anteriores à v4 passam pela conversão de entradas e despesas legadas em centavos. A migração guarda uma cópia anterior como `infinance-pre-v7-*.db` para a base principal e usa o identificador do espaço nas cópias dos espaços privados. Para restaurar toda a instalação, use um backup completo da mesma data para preservar permissões e transferências entre espaços.
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions

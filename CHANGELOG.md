@@ -2,6 +2,14 @@
 
 ## 1.1.0 em desenvolvimento
 
+### Controle fiscal, recuperação e operação local
+
+- Controle mensal de DAS por espaço com previsão, apuração informada, retificações e baixas. Um único compromisso por competência acompanha o valor confirmado.
+- Registro de renegociação com substituição explícita dos vencimentos sem histórico de baixa, novo cronograma, principal e encargos em separado.
+- Busca por espaço com nomes, descrições e números de nota. O painel mostra caixa livre estimado e pagamentos dos próximos 30 dias. Alertas sinalizam concentração de receitas recebidas.
+- Backup verificado da instalação completa com todas as bases dos espaços e restauração em um diretório novo.
+- Migração v7 com backup antes de criar o histórico de apurações de DAS e renegociações.
+
 ### Contratos e versão
 
 - Reajuste por vigência dos recebíveis válidos sem histórico de pagamento, com registro do novo valor e da quantidade de recebíveis alterados.

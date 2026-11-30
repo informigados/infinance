@@ -57,7 +57,8 @@ def current_alerts(db, categories, month_range, account_balances, today, horizon
         })
 
     month = today.isoformat()[:7]
-    spending = category_spending(db, *month_range(month))
+    start, end = month_range(month)
+    spending = category_spending(db, start, end)
     for category, limit in db.execute('SELECT category, limit_cents FROM expense_budgets WHERE month = ?', (month,)):
         excess = spending.get(category, 0) - limit
         if excess > 0:
@@ -67,6 +68,27 @@ def current_alerts(db, categories, month_range, account_balances, today, horizon
                 'formula': 'Despesas registradas mais liquidações operacionais líquidas de estornos, menos o limite da categoria.',
                 'suggestion': 'Confira a categoria e o limite do mês.',
                 'url': url_for('expense_budget', month=month),
+            })
+
+    revenue = db.execute('''
+        SELECT t.client_id, c.name, SUM(t.amount_cents) AS cents, COUNT(*) AS receipts
+        FROM transactions t JOIN clients c ON c.id = t.client_id
+        WHERE t.status = 'recebido' AND t.date_received >= ? AND t.date_received <= ?
+        GROUP BY t.client_id ORDER BY cents DESC, t.client_id
+    ''', (start, today.isoformat())).fetchall()
+    total = sum(row['cents'] for row in revenue)
+    if total > 0 and sum(row['receipts'] for row in revenue) >= 3:
+        largest = revenue[0]
+        if largest['cents'] * 2 >= total:
+            basis_points = (largest['cents'] * 10000 + total // 2) // total
+            percentage = f'{basis_points // 100},{basis_points % 100:02d}%'
+            alerts.append({
+                'key': f'concentration:{month}:{largest["client_id"]}',
+                'title': f'Concentração de receita · {largest["name"]}', 'period': month,
+                'severity': 'attention', 'amount': largest['cents'],
+                'formula': f'Recebido do maior cliente ÷ recebido no mês até hoje = {percentage}. Regra a partir de 50% e três entradas.',
+                'suggestion': 'Confira a distribuição dos recebimentos e os contratos com este cliente.',
+                'url': url_for('transactions', month=month, q=largest['name']),
             })
 
     accounts = account_balances(db, today.isoformat())

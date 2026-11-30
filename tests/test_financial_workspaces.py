@@ -16,6 +16,7 @@ configure_test_data()
 import app as finance
 from core.commitments import plus_months
 from core.cards import first_invoice_month
+from core.database_backup import backup_installation
 from core.planning import compare_debt_payment, project_investment
 from core.statement_import import parse_ofx
 from werkzeug.security import generate_password_hash
@@ -88,6 +89,103 @@ class FinancialWorkspaces(unittest.TestCase):
         self.assertEqual(self.viewer.get(personal + '/expenses/1/edit').status_code, 404)
         self.assertEqual(self.viewer.get(business + '/expenses/1/edit').status_code, 404)
 
+    def test_search_respects_workspace_and_handles_accents_and_literal_wildcards(self):
+        root = self.space('Busca comercial', 'PJ')
+        self.post(self.admin, root + '/expenses', description='Manutenção mensal', amount='100')
+        self.assertEqual(self.viewer.get(root + '/busca?q=manutencao').status_code, 404)
+        member_route = '/espacos/' + root.rsplit('/', 1)[-1] + '/membros'
+        self.post(self.admin, member_route, username='auditor', role='viewer')
+        content = self.viewer.get(root + '/busca?q=MANUTENCAO').get_data(as_text=True)
+        self.assertIn('Manutenção mensal', content)
+        self.assertIn(root + '/expenses/1/edit', content)
+        for path in ('/busca?q=manutencao', root + '/busca?q=%25_', root + '/busca?q=manutencao%3Cscript%3E'):
+            content = self.viewer.get(path).get_data(as_text=True)
+            self.assertNotIn('Manutenção mensal', content)
+            self.assertIn('Nenhum resultado neste espaço', content)
+
+    def test_complete_backup_and_restore_preserve_workspace_records_and_credentials(self):
+        root = self.space('Espaço restaurado', 'PJ')
+        self.post(self.admin, root + '/expenses', description='Despesa para restaurar', amount='29.75')
+        self.post(self.admin, '/espacos/' + root.rsplit('/', 1)[-1] + '/membros', username='auditor', role='viewer')
+        (self.database.parent / '.infinance.secret').write_text('chave-ficticia', encoding='utf-8')
+        with TemporaryDirectory(prefix='infinance-restore-') as directory:
+            backup = Path(directory) / 'backup'
+            restored = Path(directory) / 'restored'
+            backup_installation(self.database.parent, backup)
+            backup_installation(backup, restored)
+            self.assertEqual((restored / '.infinance.secret').read_text(encoding='utf-8'), 'chave-ficticia')
+            with patch.dict(finance.app.config, DATABASE=str(restored / 'infinance.db')):
+                viewer = self.login('auditor', 'Ficticia-Leitor-456')
+                self.assertIn('Despesa para restaurar', viewer.get(root + '/expenses').get_data(as_text=True))
+            with self.assertRaises(FileExistsError):
+                backup_installation(self.database.parent, restored)
+            (backup / 'espacos' / f'{root.rsplit("/", 1)[-1]}.db').unlink()
+            missing = Path(directory) / 'missing'
+            with self.assertRaises(FileNotFoundError):
+                backup_installation(backup, missing)
+            self.assertFalse(missing.exists())
+
+    def test_das_keeps_a_single_commitment_with_estimates_payments_and_rectifications(self):
+        root = self.space('DAS comercial', 'PJ')
+        route = root + '/das/controle'
+        month = self.today[:7]
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='500', opened_on=self.today)
+        self.post(self.admin, route, month=month, kind='estimate', amount='120', request_id=uuid4().hex)
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], 0)
+        declaration = dict(month=month, kind='declared', due_on=self.today, reference='Apuração original',
+                           amount='95', request_id=uuid4().hex)
+        for _ in range(2):
+            self.post(self.admin, route, **declaration)
+        self.post(self.admin, root + '/compromissos/1', cash_account_id='1', amount='30',
+                  paid_on=self.today, request_id=uuid4().hex)
+        for amount in ('20', '100'):
+            self.post(self.admin, route, **{**declaration, 'amount': amount, 'reference': 'Retificação',
+                                           'request_id': uuid4().hex})
+        page = self.admin.get(route + '?month=' + month).get_data(as_text=True)
+        for expected in ('R$ 120,00', 'R$ 100,00', 'R$ 30,00', 'R$ 70,00', 'Retificação'):
+            self.assertIn(expected, page)
+        self.assertEqual(self.viewer.get(route).status_code, 404)
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM das_revisions').fetchone()[0], 3)
+            row, = db.execute('SELECT id, amount_cents FROM commitments')
+            self.assertEqual(tuple(row), (1, 10000))
+        self.post(self.admin, root + '/compromissos/1/pagamentos/1/estornar')
+        self.post(self.admin, route, **{**declaration, 'amount': '0', 'reference': 'Retificação para zero',
+                                       'request_id': uuid4().hex})
+        with self.open_space_database(root) as db:
+            self.assertEqual(finance.commitment_store.rows_for(db, pending_only=True), [])
+        self.post(self.admin, route, **{**declaration, 'amount': '75', 'reference': 'Nova retificação',
+                                       'request_id': uuid4().hex})
+        with self.open_space_database(root) as db:
+            row, = finance.commitment_store.rows_for(db, pending_only=True)
+            self.assertEqual((row['id'], row['remaining_cents']), (1, 7500))
+
+    def test_renegotiation_atomically_replaces_only_selected_unpaid_debt_installments(self):
+        root = self.space('Renegociação de teste', 'PF')
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='500', opened_on=self.today)
+        self.post(self.admin, root + '/dividas', creditor='Credor fictício', label='Empréstimo',
+                  amount='300', request_id=uuid4().hex)
+        debt = root + '/dividas/1'
+        for cents in ('150', '150'):
+            self.post(self.admin, debt, action='installment', nature='principal', amount=cents,
+                      due_on=self.today, competence=self.today, request_id=uuid4().hex)
+        self.post(self.admin, root + '/compromissos/1', cash_account_id='1', amount='50',
+                  paid_on=self.today, request_id=uuid4().hex)
+        replacement = dict(action='renegotiate', new_due_on=self.today, new_months='2', principal='50',
+                           charges='10', reference='Acordo de teste', request_id=uuid4().hex)
+        for selected in (['1', '2'], ['2'], ['2']):
+            self.post(self.admin, debt, replaced_id=selected, **replacement)
+        page = self.admin.get(debt).get_data(as_text=True)
+        for expected in ('R$ 220,00', 'R$ 150,00 substituídos por R$ 120,00', 'Acordo de teste'):
+            self.assertIn(expected, page)
+        with self.open_space_database(root) as db:
+            self.assertEqual([row[0] for row in db.execute('SELECT commitment_id FROM commitment_cancellations')], [2])
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM debt_agreements').fetchone()[0], 1)
+            self.assertEqual(sum(row['remaining_cents'] for row in finance.commitment_store.rows_for(db, pending_only=True)), 22000)
+
     def test_transfers_budget_and_partial_settlement_preserve_account_totals(self):
         root = self.space('Estúdio', 'PJ')
         for name, opening in (('Banco', '500.00'), ('Reserva', '0.00')):
@@ -124,6 +222,9 @@ class FinancialWorkspaces(unittest.TestCase):
         forecast = self.admin.get(root + '/compromissos?period=months').get_data(as_text=True)
         self.assertIn('R$ -40,00', forecast)
         self.assertIn('R$ 427,65', forecast)
+        dashboard = self.admin.get(root + '/').get_data(as_text=True)
+        self.assertIn('Caixa livre estimado', dashboard)
+        self.assertIn('R$ 427,65', dashboard)
         for _ in range(2):
             self.post(self.admin, root + '/contas/transferencias/1/estornar')
             self.post(self.admin, root + '/compromissos/1/pagamentos/1/estornar')
@@ -376,19 +477,20 @@ class FinancialWorkspaces(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], 6)
         self.assertIn('R$ 130,00', self.admin.get(contracts + '?month=' + dates[4][:7]).get_data(as_text=True))
 
-    def test_opening_v5_workspace_preserves_contracts_and_creates_upgrade_backup(self):
+    def test_opening_v6_workspace_preserves_contracts_and_creates_upgrade_backup(self):
         root = self.space('Contratos legados', 'PJ')
         self.post(self.admin, root + '/contratos', name='Contrato legado', client='Cliente',
                   months='1', price='100', due_on=self.today, request_id=uuid4().hex)
         with self.open_space_database(root) as db, db:
-            db.execute('DROP TABLE contract_renewals')
-            db.execute('DROP TABLE contract_adjustments')
-            db.execute('PRAGMA user_version = 5')
+            for table in ('das_revisions', 'das_periods', 'debt_agreements'):
+                db.execute(f'DROP TABLE {table}')
+            db.execute('PRAGMA user_version = 6')
         self.assertIn('Contrato legado', self.admin.get(root + '/contratos/1').get_data(as_text=True))
+        self.assertEqual(self.admin.get(root + '/das/controle').status_code, 200)
         workspace_id = root.rsplit('/', 1)[-1]
         backup, = (self.database.parent / 'espacos').glob(f'{workspace_id}-pre-v{finance.SCHEMA_VERSION}-*.db')
         with closing(sqlite3.connect(backup)) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 5)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 6)
             self.assertEqual(db.execute('SELECT monthly_cents FROM commercial_contracts').fetchone()[0], 10000)
 
     def test_debt_separates_payoff_quote_from_schedule_and_principal_from_expense(self):
@@ -451,8 +553,8 @@ CHARSET:1252
         self.post(self.admin, root + '/contas', action='account', name='Conta', kind='bank',
                   opening='43.21', opened_on=self.today)
         with self.open_space_database(root) as db, db:
-            for table in ('contract_renewals', 'contract_adjustments', 'contract_commitments', 'debt_commitments', 'commercial_contracts',
-                          'debts', 'commitment_cancellations'):
+            for table in ('debt_agreements', 'contract_renewals', 'contract_adjustments', 'contract_commitments',
+                          'debt_commitments', 'commercial_contracts', 'debts', 'commitment_cancellations'):
                 db.execute(f'DROP TABLE {table}')
             db.execute('PRAGMA user_version = 3')
         self.assertEqual(self.admin.get(root + '/contratos').status_code, 200)
@@ -496,6 +598,21 @@ CHARSET:1252
             self.assertEqual([row[0] for row in db.execute('SELECT action FROM alert_actions ORDER BY id')], ['planned', 'done'])
         other_space = self.space('Sem alertas', 'PF')
         self.assertNotIn('Pagamento confirmado', self.admin.get(other_space + '/alertas').get_data(as_text=True))
+
+    def test_concentration_alert_excludes_pending_and_checks_data_minimum(self):
+        root = self.space('Receitas em teste', 'PJ')
+        for name in ('Ateliê fictício', 'Estúdio fictício'):
+            self.post(self.admin, root + '/clients', name=name, person_type='PJ')
+        self.post(self.admin, root + '/services', name='Serviço fictício', service_type='Operacional', tax_rate='0')
+        rows = [(1, '40', 'recebido'), (1, '20', 'recebido'), (2, '900', 'a_receber'), (2, '40', 'recebido')]
+        for index, (client, amount, state) in enumerate(rows, start=1):
+            self.post(self.admin, root + '/transactions', client_id=str(client), service_id='1', amount=amount,
+                      status=state, date_received=self.today, channel='PJ')
+            page = self.admin.get(root + '/alertas').get_data(as_text=True)
+            if index < 4:
+                self.assertNotIn('Concentração de receita', page)
+        self.assertIn('Concentração de receita · Ateliê fictício', page)
+        self.assertIn('60,00%', page)
 
     def test_calendar_exports_pending_month_and_stable_ical_alarm(self):
         root = self.space('Agenda teste', 'PF')

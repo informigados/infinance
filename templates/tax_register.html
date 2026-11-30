@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}Controle de DAS · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('das_advanced') }}">Voltar à simulação de DAS/Fator R</a>
+  <h1 class="if-form-title">Controle de DAS</h1>
+  <p class="text-sm text-slate-300">Acompanhe a previsão, o valor apurado e as baixas de cada competência no espaço atual. Use o portal oficial para declarar e emitir a guia.</p>
+  <a class="text-emerald-300 underline" href="{{ official_url }}" target="_blank" rel="noopener noreferrer">Acessar o PGDAS-D no Portal do Simples Nacional</a>
+  <form method="get" class="flex flex-wrap items-end gap-3">
+    <div><label for="das-month" class="block text-sm mb-2">Competência</label>
+      <input id="das-month" type="month" name="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
+    <button type="submit" class="if-btn if-btn-secondary">Consultar competência</button>
+  </form>
+  <dl class="grid sm:grid-cols-2 gap-3">
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Previsão</dt>
+      <dd>{{ estimate.amount_cents|reais|currency if estimate else 'Sem previsão' }}</dd></div>
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Apurado</dt>
+      <dd>{{ declared.amount_cents|reais|currency if declared else 'Sem apuração registrada' }}</dd></div>
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Liquidado</dt>
+      <dd>{{ paid|reais|currency }}</dd></div>
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Em aberto</dt>
+      <dd>{{ open_cents|reais|currency if declared else 'Aguardando apuração' }}</dd>
+      {% if declared and open_cents > 0 %}
+      <p class="text-sm">{{ 'Vencido em' if declared.due_on < today else 'Vence em' }} {{ declared.due_on }}</p>
+      {% endif %}
+    </div>
+  </dl>
+  {% if commitment_id %}
+  <p><a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=commitment_id) }}">Abrir compromisso para ver ou registrar baixas</a></p>
+  {% endif %}
+  {% if can_write %}
+  <div class="grid lg:grid-cols-2 gap-4">
+    {% for kind, title, current, key in [('estimate', 'Previsão gerencial', estimate, estimate_key), ('declared', 'Apuração informada', declared, declared_key)] %}
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+      <h2 class="text-lg font-semibold">{{ title }}</h2>
+      {% if kind == 'estimate' %}
+      <p class="text-sm text-slate-300">A previsão fica registrada aqui para comparação com a apuração.</p>
+      {% else %}
+      <p class="text-sm text-slate-300">Use o valor total apurado informado pelo PGDAS-D ou contador, incluindo o que já foi baixado nesta competência. Uma retificação atualiza o mesmo compromisso.</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('tax_register') }}" class="if-form space-y-4">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="month" value="{{ month }}">
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <input type="hidden" name="request_id" value="{{ key }}">
+        <div><label for="{{ kind }}-amount" class="block text-sm mb-2">{{ 'Valor previsto em reais' if kind == 'estimate' else 'Valor apurado em reais' }}</label>
+          <input id="{{ kind }}-amount" name="amount" type="number" min="0" step="0.01" value="{{ current.amount_cents|reais if current else '' }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        {% if kind == 'declared' %}
+        <div><label for="das-due" class="block text-sm mb-2">Vencimento, obrigatório para valor positivo</label>
+          <input id="das-due" name="due_on" type="date" min="{{ month }}-01" value="{{ current.due_on if current and current.due_on else '' }}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        {% endif %}
+        <div><label for="{{ kind }}-reference" class="block text-sm mb-2">{{ 'Referência da previsão (opcional)' if kind == 'estimate' else 'Referência do PGDAS-D ou da contabilidade' }}</label>
+          <input id="{{ kind }}-reference" name="reference" maxlength="180" value="{{ current.reference if current else '' }}" {{ 'required' if kind == 'declared' else '' }} class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <button type="submit" class="if-btn if-btn-primary">{{ 'Salvar previsão' if kind == 'estimate' else 'Salvar apuração ou retificação' }}</button>
+      </form>
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if revisions %}
+  <h2 class="text-lg font-semibold">Histórico da competência</h2>
+  <ul class="space-y-2">
+    {% for row in revisions %}
+      <li class="break-words">{{ row.recorded_on }} · {{ 'Previsão' if row.kind == 'estimate' else 'Apuração informada' }} · {{ row.amount_cents|reais|currency }}{% if row.due_on %} · Vencimento {{ row.due_on }}{% endif %}{% if row.reference %} · {{ row.reference }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

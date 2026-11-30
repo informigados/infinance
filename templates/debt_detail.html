@@ -20,9 +20,17 @@
   <h2 class="text-lg font-semibold">Cronograma informado</h2>
   <ul class="space-y-2">
     {% for row in rows %}
-    <li><a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=row.id) }}">{{ row.due_on }} · {{ 'Principal' if row.nature == 'principal' else 'Juros ou encargos' }} · {{ row.open_cents|reais|currency }} em aberto</a></li>
+    <li><a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=row.id) }}">{{ row.due_on }} · {{ 'Principal' if row.nature == 'principal' else 'Juros ou encargos' }}</a> · {{ row.cancellation_reason or (row.open_cents|reais|currency ~ ' em aberto') }}</li>
     {% else %}<li class="text-slate-400">Nenhum vencimento registrado.</li>{% endfor %}
   </ul>
+  {% if renegotiations %}
+  <h2 class="text-lg font-semibold">Histórico de renegociações</h2>
+  <ul class="space-y-2">
+    {% for agreement in renegotiations %}
+    <li class="break-words">Acordo #{{ agreement.id }} · {{ agreement.recorded_on }} · {{ agreement.reference }} · {{ agreement.old_cents|reais|currency }} substituídos por {{ agreement.new_cents|reais|currency }} entre {{ agreement.first_due_on }} e {{ agreement.last_due_on }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   {% if can_write %}
   <div class="grid lg:grid-cols-2 gap-4">
     <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
@@ -54,6 +62,35 @@
       </form>
     </section>
   </div>
+  {% if eligible %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+    <h2 class="text-lg font-semibold">Registrar renegociação já acordada</h2>
+    <p class="text-sm text-slate-300">Selecione apenas os vencimentos que o credor substituiu. A operação preserva as baixas existentes e substitui os itens marcados no fluxo de caixa. Informe os valores por parcela do novo cronograma mensal.</p>
+    <form method="post" class="if-form space-y-4" data-confirm="Substituir os vencimentos selecionados pelo novo acordo?">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="renegotiate">
+      <input type="hidden" name="request_id" value="{{ agreement_key }}">
+      <fieldset class="space-y-2">
+        <legend class="mb-2">Vencimentos sem histórico de baixa</legend>
+        {% for row in eligible %}
+        <label class="flex gap-2 items-start"><input type="checkbox" name="replaced_id" value="{{ row.id }}" class="mt-1">
+          <span>{{ row.due_on }} · {{ 'Principal' if row.nature == 'principal' else 'Juros ou encargos' }} · {{ row.open_cents|reais|currency }}</span></label>
+        {% endfor %}
+      </fieldset>
+      {{ field('reference', 'Referência do novo acordo', maxlength=180) }}
+      <div class="grid sm:grid-cols-2 gap-3">
+        {{ field('new_due_on', 'Primeiro vencimento', 'date', value=today) }}
+        <div><label for="new-months" class="block text-sm mb-2">Quantidade de meses</label>
+          <input id="new-months" name="new_months" type="number" min="1" max="36" value="1" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="new-principal" class="block text-sm mb-2">Principal por parcela em reais</label>
+          <input id="new-principal" name="principal" type="number" min="0" step="0.01" value="0" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="new-charges" class="block text-sm mb-2">Encargos por parcela em reais</label>
+          <input id="new-charges" name="charges" type="number" min="0" step="0.01" value="0" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      </div>
+      <button type="submit" class="if-btn if-btn-primary">Registrar acordo</button>
+    </form>
+  </section>
+  {% endif %}
   {% endif %}
 </section>
 {% endblock %}
