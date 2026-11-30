@@ -56,6 +56,11 @@
         {% set nav_mobile_base = 'px-4 py-3 rounded-xl transition-colors w-full text-left text-sm' %}
 
         {% if current_user %}
+        <div class="mt-2 text-sm text-slate-300">
+          <a href="{{ url_for('workspaces') }}" class="underline text-emerald-300">Espaços financeiros</a>
+          {% if active_workspace %}<span> · {{ active_workspace.name }} ({{ active_workspace.kind }})</span>
+          {% elif show_workspace %}<span> · Área compartilhada</span>{% endif %}
+        </div>
         <nav id="site-nav-desktop" class="hidden md:flex flex-wrap gap-2 text-xs sm:text-sm items-center mt-4">
           <a href="{{ url_for('dashboard') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'dashboard' else nav_idle }}">Dashboard</a>
           <a href="{{ url_for('company_settings') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'company_settings' else nav_idle }}">Empresa</a>
@@ -63,10 +68,17 @@
           <a href="{{ url_for('services') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['services', 'edit_service'] else nav_idle }}">Serviços</a>
           <a href="{{ url_for('transactions') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['transactions', 'edit_transaction'] else nav_idle }}">Entradas</a>
           <a href="{{ url_for('expenses') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['expenses', 'edit_expense'] else nav_idle }}">Despesas</a>
+          <a href="{{ url_for('cash_accounts') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'cash_accounts' else nav_idle }}">Contas</a>
+          <a href="{{ url_for('credit_cards') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['credit_cards', 'card_invoice'] else nav_idle }}">Cartões</a>
+          <a href="{{ url_for('expense_budget') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'expense_budget' else nav_idle }}">Orçamento</a>
+          <a href="{{ url_for('commitments') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['commitments', 'commitment_detail'] else nav_idle }}">Compromissos</a>
+          <a href="{{ url_for('contracts') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['contracts', 'contract_detail'] else nav_idle }}">Contratos</a>
+          <a href="{{ url_for('debts') }}" class="{{ nav_base }} {{ nav_active if current_endpoint in ['debts', 'debt_detail'] else nav_idle }}">Dívidas</a>
           <a href="{{ url_for('monthly_report') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'monthly_report' else nav_idle }}">Relatório</a>
           <a href="{{ url_for('das_advanced') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'das_advanced' else nav_idle }}">DAS/Fator R</a>
           <a href="{{ url_for('simulator') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'simulator' else nav_idle }}">Simulador</a>
           <a href="{{ url_for('planning') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'planning' else nav_idle }}">Planejamento</a>
+          <a href="{{ url_for('assets') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'assets' else nav_idle }}">Patrimônio</a>
           <a href="{{ url_for('about') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'about' else nav_idle }}">Sobre</a>
           {% if is_admin %}
           <a href="{{ url_for('users') }}" class="{{ nav_base }} {{ nav_active if current_endpoint == 'users' else nav_idle }}">Usuários</a>
@@ -101,10 +113,17 @@
         <a href="{{ url_for('services') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['services', 'edit_service'] else nav_idle }}">Serviços</a>
         <a href="{{ url_for('transactions') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['transactions', 'edit_transaction'] else nav_idle }}">Entradas</a>
         <a href="{{ url_for('expenses') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['expenses', 'edit_expense'] else nav_idle }}">Despesas</a>
+        <a href="{{ url_for('cash_accounts') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'cash_accounts' else nav_idle }}">Contas</a>
+        <a href="{{ url_for('credit_cards') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['credit_cards', 'card_invoice'] else nav_idle }}">Cartões</a>
+        <a href="{{ url_for('expense_budget') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'expense_budget' else nav_idle }}">Orçamento</a>
+        <a href="{{ url_for('commitments') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['commitments', 'commitment_detail'] else nav_idle }}">Compromissos</a>
+        <a href="{{ url_for('contracts') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['contracts', 'contract_detail'] else nav_idle }}">Contratos</a>
+        <a href="{{ url_for('debts') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['debts', 'debt_detail'] else nav_idle }}">Dívidas</a>
         <a href="{{ url_for('monthly_report') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'monthly_report' else nav_idle }}">Relatório</a>
         <a href="{{ url_for('das_advanced') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'das_advanced' else nav_idle }}">DAS/Fator R</a>
         <a href="{{ url_for('simulator') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'simulator' else nav_idle }}">Simulador</a>
         <a href="{{ url_for('planning') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'planning' else nav_idle }}">Planejamento</a>
+        <a href="{{ url_for('assets') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'assets' else nav_idle }}">Patrimônio</a>
         <a href="{{ url_for('account_settings') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint in ['account_settings', 'change_password'] else nav_idle }}">Minha conta</a>
         <a href="{{ url_for('about') }}" class="{{ nav_mobile_base }} {{ nav_active if current_endpoint == 'about' else nav_idle }}">Sobre</a>
         {% if is_admin %}

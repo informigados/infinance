@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}Contrato · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-3xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('contracts') }}">Voltar aos contratos</a>
+  <h1 class="if-form-title">{{ contract.name }}</h1>
+  <p>{{ contract.client_name }} · {{ {'proposal': 'Proposta', 'active': 'Ativado', 'ended': 'Encerrado'}[contract.state] }}</p>
+  {% if contract.scope %}<p class="text-slate-300">{{ contract.scope }}</p>{% endif %}
+  <p class="text-sm text-slate-400">{{ contract.monthly_cents|reais|currency }} por vencimento · {{ contract.months }} vencimento(s) a partir de {{ contract.first_due_on }}</p>
+  {% if can_write and contract.state != 'ended' %}
+  <div class="flex flex-wrap gap-3">
+    {% if contract.state == 'proposal' %}
+    <form method="post">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="activate">
+      <button type="submit" class="if-btn if-btn-primary">Ativar contrato</button>
+    </form>
+    {% endif %}
+    <form method="post" data-confirm="Encerrar este registro? Recebíveis futuros sem liquidação sairão da projeção.">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="end">
+      <button type="submit" class="if-btn if-btn-secondary">Encerrar registro</button>
+    </form>
+  </div>
+  {% endif %}
+  {% if rows %}
+  <h2 class="text-lg font-semibold">Recebíveis do contrato</h2>
+  <ul class="space-y-2">
+    {% for row in rows %}
+    <li><a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=row.id) }}">{{ row.due_on }} · {{ row.amount_cents|reais|currency }}</a>{% if row.canceled_on %} · Cancelado{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

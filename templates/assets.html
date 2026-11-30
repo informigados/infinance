@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% from 'cash_fields.html' import account_select %}
+{% block title %}Patrimônio · INFinance{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h1 class="if-form-title">Patrimônio e metas</h1>
+    <p class="if-form-subtitle">Soma do saldo das contas e dos ativos externos, descontando os passivos cadastrados.</p>
+    <p class="text-2xl font-semibold">{{ net_worth|currency }}</p>
+    <dl class="grid sm:grid-cols-3 gap-3 mt-3 text-sm">
+      <div><dt>Saldo das contas</dt><dd>{{ cash_balance|currency }}</dd></div>
+      <div><dt>Ativos externos</dt><dd>{{ external_assets|currency }}</dd></div>
+      <div><dt>Passivos cadastrados</dt><dd>{{ external_liabilities|currency }}</dd></div>
+    </dl>
+  </section>
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Metas de reserva</h2>
+    <ul class="space-y-4 mt-4">
+      {% for goal in goals if goal.cash_account_id in reserves %}
+      {% set reserve = reserves[goal.cash_account_id] %}
+      <li>
+        <strong>{{ goal.name }}</strong>
+        <p class="text-sm text-slate-400">{{ reserve.name }} · {{ reserve.balance_cents|reais|currency }} de {{ goal.target_cents|reais|currency }}{% if goal.target_date %} · Prazo {{ goal.target_date }}{% endif %}</p>
+        <progress aria-label="Progresso da meta {{ goal.name }}" class="w-full" max="{{ goal.target_cents }}"
+                  value="{{ [[reserve.balance_cents, 0]|max, goal.target_cents]|min }}"></progress>
+      </li>
+      {% else %}<li class="text-slate-400">Nenhuma meta de reserva cadastrada.</li>{% endfor %}
+    </ul>
+    {% if can_write %}
+      {% if reserves %}
+      <form method="post" class="if-form space-y-4 mt-5">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="goal">
+        {{ account_select('cash_account_id', 'Conta de reserva', reserves.values()) }}
+        <div><label for="goal-name" class="block text-sm mb-2">Nome da meta</label>
+          <input id="goal-name" name="name" maxlength="100" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="goal-amount" class="block text-sm mb-2">Objetivo em reais</label>
+          <input id="goal-amount" name="amount" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="goal-date" class="block text-sm mb-2">Prazo (opcional)</label>
+          <input id="goal-date" name="target_date" type="date" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <button type="submit" class="if-btn if-btn-primary">Salvar meta da conta</button>
+      </form>
+      {% else %}
+      <p class="mt-4"><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Cadastre uma conta do tipo Reserva</a> para acompanhar uma meta.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Avaliações de ativos e passivos</h2>
+    <ul class="space-y-3 mt-4">
+      {% for holding in holdings %}
+      <li><strong>{{ holding.name }}</strong>
+        <p class="text-sm text-slate-400">{{ kinds[holding.kind] }} · {{ holding.value_cents|reais|currency }} · Avaliado em {{ holding.valued_on }}</p>
+      </li>
+      {% else %}<li class="text-slate-400">Nenhum ativo externo ou passivo cadastrado.</li>{% endfor %}
+    </ul>
+    {% if can_write %}
+    <form method="post" class="if-form space-y-4 mt-5">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="valuation">
+      <p class="text-sm text-slate-400">Use o mesmo nome e tipo para atualizar um bem ou uma obrigação. Cadastre aqui apenas valores que ainda não estão representados no saldo das contas.</p>
+      <div><label for="asset-name" class="block text-sm mb-2">Nome do bem ou obrigação</label>
+        <input id="asset-name" name="name" maxlength="100" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="asset-kind" class="block text-sm mb-2">Tipo</label>
+        <select id="asset-kind" name="kind" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+          {% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></div>
+      <div><label for="asset-amount" class="block text-sm mb-2">Valor em reais</label>
+        <input id="asset-amount" name="amount" type="number" min="0" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="asset-date" class="block text-sm mb-2">Data da avaliação</label>
+        <input id="asset-date" name="valued_on" type="date" value="{{ today }}" max="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <button type="submit" class="if-btn if-btn-primary">Salvar avaliação</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

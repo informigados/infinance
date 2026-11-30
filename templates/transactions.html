@@ -1,4 +1,5 @@
 ﻿{% extends 'base.html' %}
+{% from 'cash_fields.html' import account_select %}
 {% block title %}Entradas · INFinance{% endblock %}
 {% block content %}
 <div class="grid xl:grid-cols-[460px,1fr] gap-6 mt-2">
@@ -66,6 +67,7 @@
         <label class="block text-sm text-slate-300 mb-2">Observações</label>
         <textarea name="notes" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none min-h-28" placeholder="Algo importante sobre esta entrada"></textarea>
       </div>
+      {% if cash_accounts %}{{ account_select('cash_account_id', 'Conta do recebimento', cash_accounts, optional=true) }}{% endif %}
       <button type="submit" class="if-btn if-btn-primary if-btn-block">Salvar entrada</button>
     </form>
   </section>

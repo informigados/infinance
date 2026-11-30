@@ -6,6 +6,8 @@
   <nav class="flex flex-wrap gap-2" aria-label="Simulações de planejamento">
     <a href="{{ url_for('planning', scenario='recovery') }}" class="if-btn {{ 'if-btn-primary' if selected == 'recovery' else 'if-btn-secondary' }}" {% if selected == 'recovery' %}aria-current="page"{% endif %}>Recuperação financeira</a>
     <a href="{{ url_for('planning', scenario='pricing') }}" class="if-btn {{ 'if-btn-primary' if selected == 'pricing' else 'if-btn-secondary' }}" {% if selected == 'pricing' %}aria-current="page"{% endif %}>Precificação</a>
+    <a href="{{ url_for('planning', scenario='debt') }}" class="if-btn {{ 'if-btn-primary' if selected == 'debt' else 'if-btn-secondary' }}" {% if selected == 'debt' %}aria-current="page"{% endif %}>Antecipação de dívida</a>
+    <a href="{{ url_for('planning', scenario='investment') }}" class="if-btn {{ 'if-btn-primary' if selected == 'investment' else 'if-btn-secondary' }}" {% if selected == 'investment' %}aria-current="page"{% endif %}>Investimento</a>
   </nav>
   <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
     <h2 class="if-form-title">{{ title }}</h2>
@@ -31,7 +33,9 @@
       {% for key, label in result_labels.items() %}
       <div class="rounded-xl bg-slate-950 p-4">
         <dt class="text-sm text-slate-400">{{ label }}</dt>
-        <dd class="mt-1 text-xl font-bold {{ 'text-rose-300' if result[key] < 0 else 'text-emerald-200' }}">{{ result[key]|currency }}</dd>
+        <dd class="mt-1 text-xl font-bold {{ 'text-rose-300' if result[key] < 0 or (key == 'reserve_gap' and result[key] > 0) else 'text-emerald-200' }}">
+          {{ result[key] ~ ' meses' if key.endswith('_months') else result[key]|currency }}
+        </dd>
       </div>
       {% endfor %}
     </dl>

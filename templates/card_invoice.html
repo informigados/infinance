@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% from 'cash_fields.html' import account_select %}
+{% block title %}Fatura · INFinance{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section>
+    <a class="text-emerald-300 underline" href="{{ url_for('credit_cards') }}">Voltar aos cartões</a>
+    <h1 class="if-form-title mt-3">Fatura de {{ card.name }}</h1>
+    <form method="get" class="flex flex-wrap items-end gap-3 mt-4">
+      <div><label for="invoice-month" class="block text-sm mb-2">Mês de vencimento</label>
+        <input id="invoice-month" name="month" type="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
+      <button type="submit" class="if-btn if-btn-secondary">Consultar</button>
+    </form>
+    <p class="text-xl font-semibold mt-4">Em aberto {{ balance|reais|currency }}</p>
+    <ul class="space-y-3 mt-4">
+      {% for item in entries %}
+      <li class="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=item.id) }}">{{ item.label }}</a>
+          <p class="text-sm text-slate-400">Parcela {{ item.installment }}/{{ item.installments }} · {{ item.amount_cents|reais|currency }} · Em aberto {{ item.remaining|reais|currency }}</p>
+        </div>
+        {% if can_write %}
+        <form method="post" action="{{ url_for('void_card_purchase', card_id=card.id, purchase_id=item.card_purchase_id) }}" data-confirm="Cancelar todas as parcelas desta compra?">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="month" value="{{ month }}">
+          <button type="submit" class="if-btn if-btn-sm if-btn-secondary">Cancelar compra</button>
+        </form>
+        {% endif %}
+      </li>
+      {% else %}<li class="text-slate-400">Nenhuma parcela vence neste mês.</li>{% endfor %}
+    </ul>
+  </section>
+  {% if can_write %}
+  <div class="grid lg:grid-cols-2 gap-5">
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="if-form-title">Registrar compra ou encargo</h2>
+      <form method="post" class="if-form space-y-4">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="purchase"><input type="hidden" name="request_id" value="{{ purchase_key }}">
+        <input type="hidden" name="month" value="{{ month }}">
+        <div><label for="purchase-label" class="block text-sm mb-2">Descrição</label>
+          <input id="purchase-label" name="label" maxlength="120" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="purchase-category" class="block text-sm mb-2">Categoria</label>
+          <select id="purchase-category" name="category" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+            {% for key, label in categories.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          </select></div>
+        <div><label for="purchase-date" class="block text-sm mb-2">Data da compra</label>
+          <input id="purchase-date" name="purchased_on" type="date" value="{{ today }}" max="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="purchase-amount" class="block text-sm mb-2">Valor total em reais</label>
+          <input id="purchase-amount" name="amount" type="number" step="0.01" min="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="purchase-count" class="block text-sm mb-2">Parcelas</label>
+          <input id="purchase-count" name="installments" type="number" value="1" min="1" max="36" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <button type="submit" class="if-btn if-btn-primary">Registrar compra</button>
+      </form>
+    </section>
+    {% if balance > 0 %}
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="if-form-title">Liquidar fatura</h2>
+      <p class="if-form-subtitle">O pagamento abate as parcelas deste mês pela ordem de vencimento.</p>
+      {% if accounts %}
+      <form method="post" class="if-form space-y-4">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="payment"><input type="hidden" name="request_id" value="{{ payment_key }}">
+        <input type="hidden" name="month" value="{{ month }}">
+        {{ account_select('cash_account_id', 'Conta do pagamento', accounts) }}
+        <div><label for="invoice-payment-amount" class="block text-sm mb-2">Valor em reais</label>
+          <input id="invoice-payment-amount" name="amount" type="number" step="0.01" min="0.01" max="{{ balance|reais }}" value="{{ balance|reais }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="invoice-payment-date" class="block text-sm mb-2">Data de liquidação</label>
+          <input id="invoice-payment-date" name="paid_on" type="date" value="{{ today }}" max="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <button type="submit" class="if-btn if-btn-primary">Registrar pagamento</button>
+      </form>
+      {% else %}<a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Cadastre uma conta de pagamento</a>{% endif %}
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}Cartões · INFinance{% endblock %}
+{% block content %}
+<div class="grid lg:grid-cols-2 gap-6">
+  <section>
+    <h1 class="if-form-title">Cartões de crédito</h1>
+    <p class="if-form-subtitle">Registre compras parceladas, consulte a fatura e vincule o pagamento à conta usada.</p>
+    <ul class="space-y-3 mt-3">
+      {% for card in cards %}
+      <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+        <a href="{{ url_for('card_invoice', card_id=card.id) }}" class="text-emerald-300 underline">{{ card.name }}</a>
+        <p class="text-sm text-slate-400">Fechamento dia {{ card.closing_day }} · Vencimento dia {{ card.due_day }}</p>
+      </li>
+      {% else %}<li class="text-slate-400">Nenhum cartão cadastrado.</li>{% endfor %}
+    </ul>
+  </section>
+  {% if can_write %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Novo cartão</h2>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div><label for="card-name" class="block text-sm mb-2">Nome do cartão</label>
+        <input id="card-name" name="name" maxlength="80" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="closing-day" class="block text-sm mb-2">Dia de fechamento</label>
+        <input id="closing-day" name="closing_day" type="number" min="1" max="31" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="due-day" class="block text-sm mb-2">Dia de vencimento</label>
+        <input id="due-day" name="due_day" type="number" min="1" max="31" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <button type="submit" class="if-btn if-btn-primary">Cadastrar cartão</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -61,6 +61,12 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - Cadastro de **despesas/saídas** com categorias e recorrência (fixa/variável).
 - CRUD completo para clientes, serviços, entradas e despesas.
 - Busca textual e paginação nas listagens para operação com bases maiores.
+- Espaços PF e PJ separados por titular, com acesso de leitura ou operação por espaço.
+- Contas bancárias, dinheiro e reservas com saldo inicial, transferências e estornos.
+- Cartões com fechamento, compras parceladas e baixa de fatura. Compromissos com recorrência mensal, liquidação parcial e projeção de caixa.
+- Orçamento mensal por categoria, conciliação de CSV e OFX, metas de reserva e avaliações de patrimônio.
+- Propostas com ativação de contratos, cronograma de recebíveis e comparação entre contratado e recebido.
+- Cadastro de dívidas com credor, CET informado, cotação de quitação e cronograma de principal e encargos.
 
 ### Gestão e inteligência
 
@@ -68,6 +74,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - **Relatório mensal consolidado** com insights automáticos.
 - **Simulador** de entrada fiscal.
 - **Planejamento** com simulações de recuperação financeira e preço de serviço.
+- Simulações de antecipação de dívida e investimento com premissas informadas pelo usuário.
 - **DAS/Fator R avançado** com cenários por anexos.
 - **Autenticação com RBAC básico** (`admin`, `operator`, `viewer`) e gestão de usuários.
 - Cadastro com e-mail, nome de usuário e senha própria, aprovação de novos usuários e recuperação offline.
@@ -276,9 +283,20 @@ Se você usava o código-fonte e quer manter os dados na versão instalada, ence
 python scripts/backup_database.py "C:\origem\infinance.db" "C:\destino\infinance.db"
 ```
 
-O destino precisa ser novo e seu diretório precisa existir. Antes de migrar uma base existente para o esquema de contas v2, o sistema cria e verifica `infinance-pre-v2-*.db`. Para reverter, feche o sistema, preserve o diretório atual inteiro em outro local e copie o backup verificado para `infinance.db` em um diretório de dados novo. Aponte a versão anterior para esse diretório ou recoloque-o no caminho que ela espera. O backup pré-migração contém o estado daquela data. Guarde também a base atual para recuperar lançamentos posteriores à migração.
+O destino precisa ser novo e seu diretório precisa existir. Para reverter, feche o sistema, preserve o diretório atual inteiro em outro local e copie o backup pré-migração verificado para `infinance.db` em um diretório de dados novo. Aponte a versão anterior para esse diretório ou recoloque-o no caminho que ela espera. O backup contém o estado daquela data. Guarde também a base atual para recuperar lançamentos posteriores à migração.
 
 Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [CHANGELOG.md](CHANGELOG.md).
+
+### Operação dos espaços financeiros
+
+- Abra **Espaços financeiros** para criar espaços de pessoa física ou jurídica. A **Área compartilhada** preserva os registros e os perfis que já existiam na instalação. Um espaço novo começa vazio. Seu titular concede ou retira acesso em **Acessos**. Cadastros, painel, relatórios e exportações usam o espaço selecionado na URL.
+- Em **Contas**, informe o saldo inicial e a data a partir da qual quer acompanhar os movimentos. Vincule as entradas recebidas e despesas já pagas às contas, sem relançar saldos que já estavam incluídos no valor inicial. Transferências dentro de um espaço só movem o saldo. Em **Saldos consolidados**, o titular consegue registrar transferências entre seus próprios espaços com natureza e referência.
+- Registre uma parcela ou previsão em **Compromissos**. Uma liquidação pode ser parcial e precisa indicar a conta. Use **Cartões** para registrar compras e baixar a fatura. Registre o mesmo pagamento uma vez, pela fatura ou pelo compromisso correspondente. **Contas** mostra os saldos registrados, **Compromissos** projeta valores em aberto e o **Relatório mensal** apresenta o resultado operacional legado e um quadro separado do caixa vinculado a contas.
+- Em **Orçamento**, compare o limite com despesas registradas e pagamentos operacionais da categoria. Em **Conciliação bancária**, use um CSV UTF-8 com referência estável por linha, data, descrição e valor com sinal, ou um OFX de uma única conta em BRL. Confira o lote e associe os movimentos de mesma data e valor. O OFX usa a referência bancária FITID para deduplicar. Importar ou retirar o lote altera só a conciliação. [Especificações OFX](https://financialdataexchange.org/about-fdx/ofx-work-group/)
+- Em **Contratos**, crie uma proposta e ative-a quando for aceita para gerar os recebíveis. Ao encerrar, os recebíveis futuros sem liquidação saem da projeção. Recebimentos já registrados ficam no histórico. Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos e registre principal e encargos em lançamentos distintos.
+- Em **Patrimônio**, cadastre os ativos externos e as obrigações que ainda não estão representados nas contas. A avaliação mais recente de cada item compõe o patrimônio estimado. Uma meta por conta de reserva acompanha os fundos já existentes nessa conta.
+
+A migração v4 converte entradas e despesas legadas em centavos, preserva os registros antigos na área compartilhada e cria um backup `infinance-pre-v4-*.db` antes da migração da base principal. Os espaços privados ficam em `espacos/` e seus backups de migração usam o identificador do espaço no nome. Para backup completo após criar espaços, feche a aplicação e copie o diretório de dados inteiro, incluindo a base principal e as bases dos espaços. Restaure o conjunto da mesma cópia para preservar permissões e transferências entre espaços.
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions
@@ -297,9 +315,9 @@ Workflow incluído em `.github/workflows/ci.yml` com:
 <a id="roadmap-imediato"></a>
 ## 🛣️ Roadmap imediato 
 
-- Integração opcional de CNAE por API pública (com cache e validação).
-- Ampliação de automações operacionais e governança.
-- Evolução contínua de UX e acessibilidade premium.
+- Apuração fiscal por vigência, segregação de receitas, obrigações tributárias e integrações oficiais.
+- Renegociação de dívidas, anexos, reajuste e renovação de contratos, conciliação de diferenças e alertas.
+- Cobertura de auditoria financeira, acessibilidade, backup criptografado e distribuição nativa nas plataformas pendentes.
 
 ## 📝 Registro de alterações
 

@@ -137,14 +137,14 @@ class UpdateRegressions(unittest.TestCase):
         )
         self.assertEqual(reset.exit_code, 0, reset.output)
         self.assertEqual(self.login('Nova-Senha-Local-123').location, '/')
-        backup, = self.database.parent.glob('infinance-pre-v2-*.db')
+        backup, = self.database.parent.glob(f'infinance-pre-v{finance.SCHEMA_VERSION}-*.db')
         restored = backup_database(backup, self.database.with_name('restored.db'))
         with closing(sqlite3.connect(restored)) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT amount FROM expenses WHERE description = 'QA'").fetchone()[0], 42)
             self.assertTrue(check_password_hash(db.execute('SELECT password_hash FROM users WHERE id=1').fetchone()[0], 'Admin@123'))
         with finance.app.app_context():
-            self.assertEqual(finance.get_db().execute('PRAGMA user_version').fetchone()[0], 2)
+            self.assertEqual(finance.get_db().execute('PRAGMA user_version').fetchone()[0], finance.SCHEMA_VERSION)
             self.assertEqual(finance.fetch_one("SELECT amount FROM expenses WHERE description = 'QA'")[0], 42)
             finance.get_db().execute('SELECT invoice_number FROM transactions')
 
@@ -166,7 +166,7 @@ class UpdateRegressions(unittest.TestCase):
             '_csrf_token': self.csrf('/account'), 'email': 'legacy@example.test', 'current_password': original_password,
         })
         self.code_from(response)
-        backup, = self.database.parent.glob('infinance-pre-v2-*.db')
+        backup, = self.database.parent.glob(f'infinance-pre-v{finance.SCHEMA_VERSION}-*.db')
         with closing(sqlite3.connect(backup)) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
             self.assertNotIn('email', [column[1] for column in db.execute('PRAGMA table_info(users)')])

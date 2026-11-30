@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Acessos ao espaço · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-2xl mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-5 space-y-5">
+  <h1 class="if-form-title">Acessos a {{ space.name }}</h1>
+  <p class="text-sm text-slate-400">Conceda ou remova acesso para uma pessoa já aprovada nesta instalação.</p>
+  <form method="post" class="if-form space-y-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div>
+      <label class="block text-sm mb-2" for="member-name">Nome de usuário</label>
+      <input id="member-name" name="username" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+    </div>
+    <div>
+      <label class="block text-sm mb-2" for="member-role">Acesso</label>
+      <select id="member-role" name="role" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+        {% for key, label in roles.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        <option value="remove">Remover acesso</option>
+      </select>
+    </div>
+    <button type="submit" class="if-btn if-btn-primary">Salvar acesso</button>
+  </form>
+  <ul class="space-y-2 text-sm">
+    {% for member in members %}<li>{{ member.username }} · {{ roles[member.role] }}</li>{% endfor %}
+  </ul>
+  <a class="text-emerald-300 underline" href="{{ url_for('workspaces') }}">Voltar aos espaços</a>
+</section>
+{% endblock %}

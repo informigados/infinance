@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% from 'account_fields.html' import field %}
+{% block title %}Dívida · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('debts') }}">Voltar às dívidas</a>
+  <h1 class="if-form-title">{{ debt.label }}</h1>
+  <p>{{ debt.creditor }} · Principal original {{ debt.original_cents|reais|currency }}{% if debt.annual_cet %} · CET anual informado {{ debt.annual_cet }}{% endif %}</p>
+  {% if debt.notes %}<p class="text-sm text-slate-400">{{ debt.notes }}</p>{% endif %}
+  <dl class="grid sm:grid-cols-2 gap-3">
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <dt>Valor para quitação informado</dt>
+      <dd class="font-semibold">{{ debt.payoff_cents|reais|currency if debt.payoff_cents is not none else 'Sem valor informado' }}</dd>
+      {% if debt.payoff_date %}<p class="text-sm text-slate-400">Posição em {{ debt.payoff_date }}</p>{% endif %}
+    </div>
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <dt>Soma dos valores em aberto no cronograma</dt><dd class="font-semibold">{{ total|reais|currency }}</dd>
+    </div>
+  </dl>
+  <h2 class="text-lg font-semibold">Cronograma informado</h2>
+  <ul class="space-y-2">
+    {% for row in rows %}
+    <li><a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=row.id) }}">{{ row.due_on }} · {{ 'Principal' if row.nature == 'principal' else 'Juros ou encargos' }} · {{ row.open_cents|reais|currency }} em aberto</a></li>
+    {% else %}<li class="text-slate-400">Nenhum vencimento registrado.</li>{% endfor %}
+  </ul>
+  {% if can_write %}
+  <div class="grid lg:grid-cols-2 gap-4">
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="if-form-title">Atualizar cotação de quitação</h2>
+      <p class="if-form-subtitle">Informe o valor fornecido pelo credor. Deixe o campo de valor vazio para retirar a cotação anterior.</p>
+      <form method="post" class="if-form space-y-4">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="payoff">
+        <div><label for="payoff" class="block text-sm mb-2">Valor em reais</label>
+          <input id="payoff" name="payoff" type="number" min="0" step="0.01" value="{{ debt.payoff_cents|reais if debt.payoff_cents is not none else '' }}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        {{ field('payoff_date', 'Data da posição', 'date', value=debt.payoff_date or today) }}
+        <button type="submit" class="if-btn if-btn-primary">Salvar cotação</button>
+      </form>
+    </section>
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="if-form-title">Adicionar vencimento</h2>
+      <p class="if-form-subtitle">Se o contrato discriminar principal e encargos, registre cada parte separadamente.</p>
+      <form method="post" class="if-form space-y-4">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="installment">
+        <input type="hidden" name="request_id" value="{{ request_id }}">
+        <div><label for="debt-nature" class="block text-sm mb-2">Componente da parcela</label>
+          <select id="debt-nature" name="nature" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+            <option value="principal">Principal</option><option value="operational">Juros ou encargos</option>
+          </select></div>
+        <div><label for="debt-amount" class="block text-sm mb-2">Valor em reais</label>
+          <input id="debt-amount" name="amount" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        {{ field('competence', 'Competência', 'date', value=today) }}
+        {{ field('due_on', 'Vencimento', 'date', value=today) }}
+        <button type="submit" class="if-btn if-btn-primary">Adicionar vencimento</button>
+      </form>
+    </section>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

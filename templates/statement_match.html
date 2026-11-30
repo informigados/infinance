@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Conciliar lançamento · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">Voltar ao extrato</a>
+  <h1 class="if-form-title">Conciliar lançamento</h1>
+  <p>{{ entry.date_posted }} · {{ entry.amount_cents|reais|currency }} · {{ entry.description }}</p>
+  {% if entry.matched_movement and entry.matched_movement not in candidates|map(attribute='key')|list %}
+  <p class="text-amber-200">A associação anterior precisa ser revista. O lançamento mudou ou foi excluído.</p>
+  {% endif %}
+  {% if not candidates %}<p class="text-slate-400">Nenhum lançamento disponível com a mesma data e valor nesta conta.</p>{% endif %}
+  {% if can_write %}
+  <form method="post" class="if-form space-y-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div><label for="statement-movement" class="block text-sm mb-2">Lançamento correspondente</label>
+      <select id="statement-movement" name="movement" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+        <option value="">Sem associação</option>
+        {% for option in candidates %}<option value="{{ option.key }}" {{ 'selected' if option.key == entry.matched_movement else '' }}>{{ option.label }}</option>{% endfor %}
+      </select></div>
+    <button type="submit" class="if-btn if-btn-primary">Salvar conciliação</button>
+  </form>
+  {% else %}
+  {% for option in candidates if option.key == entry.matched_movement %}<p>Associado a {{ option.label }}</p>{% endfor %}
+  {% endif %}
+</section>
+{% endblock %}

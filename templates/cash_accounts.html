@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% from 'cash_fields.html' import account_select %}
+{% block title %}Contas · INFinance{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section>
+    <h1 class="if-form-title">Contas e transferências</h1>
+    <p class="if-form-subtitle">Saldo das contas até hoje. Vincule entradas recebidas e despesas às respectivas contas.</p>
+    <a class="if-btn if-btn-secondary" href="{{ url_for('bank_statements') }}">Conciliar extrato CSV ou OFX</a>
+    <div class="mt-4 rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="text-sm text-slate-400">Saldo total registrado</h2>
+      <p class="text-2xl font-bold">{{ balance|currency }}</p>
+    </div>
+    <ul class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
+      {% for account in accounts %}
+      <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+        <strong>{{ account.name }}</strong>
+        <p class="text-sm text-slate-400">{{ kinds[account.kind] }} · BRL</p>
+        <p class="text-xl font-semibold">{{ account.balance_cents|reais|currency }}</p>
+      </li>
+      {% else %}
+      <li class="text-slate-400">Nenhuma conta cadastrada neste espaço.</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% if can_write %}
+  <div class="grid lg:grid-cols-2 gap-5">
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="if-form-title">Nova conta</h2>
+      <form method="post" class="if-form space-y-4">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="account">
+        <div><label for="account-name" class="block text-sm mb-2">Nome</label>
+          <input id="account-name" name="name" maxlength="80" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="account-kind" class="block text-sm mb-2">Tipo</label>
+          <select id="account-kind" name="kind" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+            {% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          </select></div>
+        <div><label for="opening" class="block text-sm mb-2">Saldo inicial em reais</label>
+          <input id="opening" name="opening" type="number" step="0.01" value="0" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="opened-on" class="block text-sm mb-2">Data do saldo inicial</label>
+          <input id="opened-on" name="opened_on" type="date" value="{{ today }}" max="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <button type="submit" class="if-btn if-btn-primary">Criar conta</button>
+      </form>
+    </section>
+    {% if accounts|length > 1 %}
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <h2 class="if-form-title">Registrar transferência</h2>
+      <p class="if-form-subtitle">O registro ajusta os dois saldos e fica fora das receitas e despesas.</p>
+      <form method="post" class="if-form space-y-4">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="transfer">
+        <input type="hidden" name="request_id" value="{{ request_id }}">
+        {{ account_select('source_id', 'Conta de origem', accounts) }}
+        {{ account_select('destination_id', 'Conta de destino', accounts) }}
+        <div><label for="transfer-amount" class="block text-sm mb-2">Valor em reais</label>
+          <input id="transfer-amount" name="amount" type="number" step="0.01" min="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="transfer-date" class="block text-sm mb-2">Data da transferência</label>
+          <input id="transfer-date" name="occurred_on" type="date" value="{{ today }}" max="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="transfer-memo" class="block text-sm mb-2">Descrição (opcional)</label>
+          <input id="transfer-memo" name="memo" maxlength="160" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <button type="submit" class="if-btn if-btn-primary">Registrar transferência</button>
+      </form>
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Transferências recentes</h2>
+    <ul class="space-y-3 mt-3">
+      {% for transfer in transfers %}
+      <li class="rounded-xl bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <strong>{{ transfer.origin }} → {{ transfer.destination }}</strong>
+          <p class="text-sm text-slate-400">{{ transfer.occurred_on }} · {{ transfer.amount_cents|reais|currency }}
+            {% if transfer.memo %} · {{ transfer.memo }}{% endif %}
+            {% if transfer.reversed %} · Estornada{% endif %}
+          </p>
+        </div>
+        {% if can_write and not transfer.reverses_id and not transfer.reversed %}
+        <form method="post" action="{{ url_for('reverse_transfer', transfer_id=transfer.id) }}" data-confirm="Registrar estorno desta transferência?">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="if-btn if-btn-sm if-btn-secondary">Estornar</button>
+        </form>
+        {% endif %}
+      </li>
+      {% else %}<li class="text-slate-400">Nenhuma transferência registrada.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

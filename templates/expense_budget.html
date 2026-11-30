@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Orçamento · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <h1 class="if-form-title">Orçamento mensal</h1>
+  <p class="if-form-subtitle">Compare o limite de cada categoria com as despesas registradas no mês.</p>
+  <form method="get" class="flex flex-wrap items-end gap-3">
+    <div><label for="budget-month" class="block text-sm mb-2">Mês</label>
+      <input id="budget-month" name="month" type="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
+    <button type="submit" class="if-btn if-btn-secondary">Consultar</button>
+  </form>
+  <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800 p-4" tabindex="0" role="region" aria-label="Comparação por categoria">
+    <table class="w-full min-w-[520px] text-left text-sm">
+      <thead><tr><th class="py-2">Categoria</th><th>Limite</th><th>Registrado</th><th>Disponível</th></tr></thead>
+      <tbody>
+        {% for key, label in categories.items() %}
+        {% set spent = actual.get(key, 0) %}
+        {% set limit = plans.get(key) %}
+        <tr class="border-t border-slate-800">
+          <th scope="row" class="py-3">{{ label }}</th>
+          <td>{{ limit|reais|currency if limit is not none else 'Sem limite' }}</td>
+          <td>{{ spent|reais|currency }}</td>
+          <td {% if limit is not none and spent > limit %}class="text-rose-300"{% endif %}>
+            {{ (limit - spent)|reais|currency if limit is not none else '—' }}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if can_write %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Definir limite</h2>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <div><label for="budget-category" class="block text-sm mb-2">Categoria</label>
+        <select id="budget-category" name="category" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+          {% for key, label in categories.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></div>
+      <div><label for="budget-limit" class="block text-sm mb-2">Limite em reais</label>
+        <input id="budget-limit" name="limit" type="number" min="0" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <button type="submit" class="if-btn if-btn-primary">Salvar limite</button>
+    </form>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

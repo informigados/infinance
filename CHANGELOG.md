@@ -2,6 +2,13 @@
 
 ## Em desenvolvimento
 
+- Espaços PF e PJ com permissões, bases independentes e exportação por espaço.
+- Migração v4 com backup, centavos nas entradas e despesas e alíquota estimada preservada por lançamento.
+- Contas, transferências internas e entre espaços, orçamento, compromissos, cartões e conciliação de extrato CSV e OFX.
+- Propostas e contratos com geração de recebíveis e comparação mensal de valores contratados e recebidos.
+- Cadastro de dívidas com credor, CET informado, cotação de quitação e parcelas de principal e encargos.
+- Patrimônio manual, metas de reserva e simuladores de antecipação de dívida e investimento.
+- Simulação DAS com regras delimitadas às competências de 2026 cobertas e cálculo decimal.
 - Cadastro do primeiro administrador com senha própria e aprovação de contas adicionais.
 - Recuperação offline por código individual de uso único, com encerramento de sessões após redefinição.
 - Migração v2 preserva as contas existentes e prepara o cadastro de e-mail e código em Minha conta.

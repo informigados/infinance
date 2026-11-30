@@ -1,0 +1,401 @@
+import io
+import sqlite3
+import unittest
+from contextlib import closing
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
+
+from tests.support import TEST_PASSWORD, configure_test_data
+
+configure_test_data()
+
+import app as finance
+from core.commitments import plus_months
+from core.cards import first_invoice_month
+from core.planning import compare_debt_payment, project_investment
+from core.statement_import import parse_ofx
+from werkzeug.security import generate_password_hash
+
+
+class FinancialWorkspaces(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory(prefix='infinance-spaces-'))
+        self.database = Path(directory) / 'infinance.db'
+        self.enterContext(patch.dict(finance.app.config, DATABASE=str(self.database), TESTING=True))
+        self.enterContext(patch.object(finance, '_LOGIN_ATTEMPTS', finance.OrderedDict()))
+        with finance.app.app_context(), finance.get_primary_db() as db:
+            finance.init_db()
+            db.execute(
+                "INSERT INTO users (username, password_hash, role, created_at) VALUES ('auditor', ?, 'viewer', '2026-01-01')",
+                (generate_password_hash('Ficticia-Leitor-456'),),
+            )
+        self.admin = self.login('admin', TEST_PASSWORD)
+        self.viewer = self.login('auditor', 'Ficticia-Leitor-456')
+        self.today = date.today().isoformat()
+
+    def post(self, client, path, /, **data):
+        with client.session_transaction() as session:
+            data['_csrf_token'] = session['_csrf_token']
+        return client.post(path, data=data)
+
+    def login(self, username, password):
+        client = finance.app.test_client()
+        client.get('/login')
+        self.assertEqual(self.post(client, '/login', username=username, password=password).location, '/')
+        client.get('/')
+        return client
+
+    def space(self, name, kind):
+        response = self.post(self.admin, '/espacos', name=name, kind=kind)
+        self.assertRegex(response.location, r'^/w/[0-9a-f]{32}/$')
+        return response.location.rstrip('/')
+
+    def open_space_database(self, root):
+        return closing(finance.connect_db(self.database.parent / 'espacos' / f'{root.split("/")[-1]}.db', existing=True))
+
+    def test_private_workspaces_scope_records_reports_exports_and_writes(self):
+        personal = self.space('Casa', 'PF')
+        business = self.space('Projeto', 'PJ')
+        self.assertEqual(self.post(self.admin, personal + '/expenses',
+                                   description='Mercado pessoal', amount='72.10').location, personal + '/expenses')
+        self.assertEqual(self.post(self.admin, business + '/expenses',
+                                   description='Hospedagem de projeto', amount='64.53').location, business + '/expenses')
+        for root in (personal, business):
+            self.assertEqual(self.admin.get(root + '/').status_code, 200)
+            self.assertEqual(self.viewer.get(root + '/export/expenses.csv').status_code, 404)
+        personal_export = self.admin.get(personal + '/export/expenses.csv').get_data(as_text=True)
+        self.assertIn('Mercado pessoal', personal_export)
+        self.assertNotIn('Hospedagem de projeto', personal_export)
+        self.assertNotIn('Mercado pessoal', self.admin.get(business + '/reports/monthly').get_data(as_text=True))
+        self.assertNotIn('Mercado pessoal', self.admin.get('/expenses').get_data(as_text=True))
+        members = '/espacos/' + personal.split('/')[-1] + '/membros'
+        self.assertEqual(self.post(self.admin, members, username='auditor', role='viewer').location, members)
+        self.assertEqual(self.viewer.get(personal + '/export/expenses.csv').status_code, 200)
+        self.assertEqual(self.viewer.get(members).status_code, 403)
+        anonymous = finance.app.test_client()
+        self.assertEqual(anonymous.get(personal + '/expenses').location, '/login')
+        anonymous.get('/login')
+        self.assertEqual(self.post(anonymous, '/login', username='auditor',
+                                   password='Ficticia-Leitor-456').location, personal + '/expenses')
+        self.assertEqual(self.post(self.viewer, personal + '/expenses',
+                                   description='Desautorizada', amount='11').location, personal + '/')
+        self.assertNotIn('Desautorizada', self.admin.get(personal + '/expenses').get_data(as_text=True))
+        self.post(self.admin, members, username='auditor', role='remove')
+        self.assertEqual(self.viewer.get(personal + '/expenses/1/edit').status_code, 404)
+        self.assertEqual(self.viewer.get(business + '/expenses/1/edit').status_code, 404)
+
+    def test_transfers_budget_and_partial_settlement_preserve_account_totals(self):
+        root = self.space('Estúdio', 'PJ')
+        for name, opening in (('Banco', '500.00'), ('Reserva', '0.00')):
+            self.post(self.admin, root + '/contas', action='account', name=name, kind='bank',
+                      opening=opening, opened_on=self.today)
+        self.post(self.admin, root + '/expenses', description='Material', amount='12.345',
+                  category='operacional', cash_account_id='1', date_incurred=self.today)
+        transfer = dict(action='transfer', source_id='1', destination_id='2',
+                        amount='100.12', occurred_on=self.today, request_id=uuid4().hex)
+        for _ in range(2):
+            self.post(self.admin, root + '/contas', **transfer)
+        item = dict(label='Fornecedor', kind='payable', nature='operational', category='operacional',
+                    competence=self.today, due_on=self.today, amount='60.00', installments='1', request_id=uuid4().hex)
+        for _ in range(2):
+            self.post(self.admin, root + '/compromissos', **item)
+        payment = dict(cash_account_id='1', amount='20', paid_on=self.today, request_id=uuid4().hex)
+        for _ in range(2):
+            self.post(self.admin, root + '/compromissos/1', **payment)
+        self.post(self.admin, root + '/compromissos/1', **dict(payment, request_id=uuid4().hex, amount='41'))
+        self.post(self.admin, root + '/orcamento', month=self.today[:7], category='operacional', limit='30')
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT amount_cents FROM expenses').fetchone()[0], 1235)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM cash_transfers').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitment_payments').fetchone()[0], 1)
+            balances = [row['balance_cents'] for row in finance.cash.balances(db, self.today)]
+            self.assertEqual(balances, [36753, 10012])
+        budget = self.admin.get(root + '/orcamento').get_data(as_text=True)
+        self.assertIn('R$ 32,35', budget)
+        self.assertIn('R$ -2,35', budget)
+        report = self.admin.get(root + '/export/monthly.csv').get_data(as_text=True)
+        self.assertIn('Pagamentos operacionais,32.35', report)
+        self.assertIn('Caixa operacional líquido,-32.35', report)
+        forecast = self.admin.get(root + '/compromissos?period=months').get_data(as_text=True)
+        self.assertIn('R$ -40,00', forecast)
+        self.assertIn('R$ 427,65', forecast)
+        for _ in range(2):
+            self.post(self.admin, root + '/contas/transferencias/1/estornar')
+            self.post(self.admin, root + '/compromissos/1/pagamentos/1/estornar')
+        with self.open_space_database(root) as db:
+            self.assertEqual([row['balance_cents'] for row in finance.cash.balances(db, self.today)], [48765, 0])
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM cash_transfers').fetchone()[0], 2)
+
+    def test_tax_snapshot_and_integer_totals(self):
+        root = self.space('Relatórios', 'PJ')
+        with self.open_space_database(root) as db, db:
+            db.execute("INSERT INTO clients (name, person_type, created_at) VALUES ('Amostra', 'PJ', ?)", (self.today,))
+            db.execute("INSERT INTO services (name, service_type, tax_rate, created_at) VALUES ('Serviço', 'operacional', 0.125, ?)",
+                       (self.today,))
+        values = dict(client_id='1', service_id='1', amount='1.00', channel='PJ', invoice_issued='on',
+                      date_received=self.today, status='recebido')
+        self.post(self.admin, root + '/transactions', **values)
+        with self.open_space_database(root) as db, db:
+            db.execute('UPDATE services SET tax_rate = 0.3 WHERE id = 1')
+        self.post(self.admin, root + '/transactions/1/edit', **values)
+        export = self.admin.get(root + '/export/monthly.csv').get_data(as_text=True)
+        self.assertIn('Impostos Estimados,0.13', export)
+        self.assertIn('Receita Líquida,0.87', export)
+
+    def test_documented_transfer_between_spaces_keeps_consolidated_balance(self):
+        personal = self.space('Pessoal', 'PF')
+        business = self.space('Empresa', 'PJ')
+        for root, opening in ((personal, '25.00'), (business, '900.00')):
+            self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                      opening=opening, opened_on=self.today)
+        data = dict(
+            source=f"{business.split('/')[-1]}:1", destination=f"{personal.split('/')[-1]}:1",
+            amount='200.10', occurred_on=self.today, nature='reembolso', reference='Documento fictício 1',
+            request_id=uuid4().hex,
+        )
+        self.assertEqual(self.post(self.viewer, '/espacos/transferencias', **data).status_code, 404)
+        for _ in range(2):
+            self.post(self.admin, '/espacos/transferencias', **data)
+        page = self.admin.get('/espacos/transferencias').get_data(as_text=True)
+        self.assertIn('R$ 925,00', page)
+        self.assertIn('R$ 225,10', self.admin.get(personal + '/contas').get_data(as_text=True))
+        self.assertIn('R$ 699,90', self.admin.get(business + '/contas').get_data(as_text=True))
+        self.assertIn('Receita Bruta,0.0', self.admin.get(personal + '/export/monthly.csv').get_data(as_text=True))
+        self.post(self.admin, '/espacos/transferencias/1/estornar')
+        self.assertIn('R$ 25,00', self.admin.get(personal + '/contas').get_data(as_text=True))
+
+    def test_monthly_installments_keep_original_day_when_possible(self):
+        anchor = date(2028, 1, 31)
+        self.assertEqual(plus_months(anchor, 1), date(2028, 2, 29))
+        self.assertEqual(plus_months(anchor, 2), date(2028, 3, 31))
+
+    def test_card_purchase_allocates_cents_and_invoice_only_deducts_payment(self):
+        root = self.space('Cartões', 'PF')
+        self.post(self.admin, root + '/contas', action='account', name='Conta', kind='bank',
+                  opening='500', opened_on='2025-01-01')
+        self.post(self.admin, root + '/cartoes', name='Cartão de teste', closing_day='20', due_day='5')
+        route = root + '/cartoes/1'
+        purchased_on = '2025-06-20'
+        purchase = dict(action='purchase', label='Equipamento', category='operacional', installments='3',
+                        purchased_on=purchased_on, amount='302.01', month='2025-07', request_id=uuid4().hex)
+        self.post(self.admin, route, **purchase)
+        self.post(self.admin, route, **purchase)
+        self.assertEqual(self.admin.get(route + '?month=2025-07').status_code, 200)
+        with self.open_space_database(root) as db:
+            rows = db.execute('SELECT due_on, amount_cents FROM commitments ORDER BY due_on').fetchall()
+            self.assertEqual([tuple(row) for row in rows],
+                             [('2025-07-05', 10067), ('2025-08-05', 10067), ('2025-09-05', 10067)])
+            self.assertEqual(finance.cash.balances(db, self.today)[0]['balance_cents'], 50000)
+        payment = dict(action='payment', amount='100.67', cash_account_id='1', paid_on=self.today,
+                       month='2025-07', request_id=uuid4().hex)
+        for _ in range(2):
+            self.post(self.admin, route, **payment)
+        self.post(self.admin, root + '/cartoes/1/compras/1/cancelar', month='2025-07')
+        with self.open_space_database(root) as db:
+            self.assertEqual(finance.cash.balances(db, self.today)[0]['balance_cents'], 39933)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM expenses').fetchone()[0], 0)
+            self.assertIsNone(db.execute('SELECT voided_on FROM card_purchases').fetchone()[0])
+        self.post(self.admin, root + '/compromissos/1/pagamentos/1/estornar')
+        self.post(self.admin, root + '/cartoes/1/compras/1/cancelar', month='2025-07')
+        with self.open_space_database(root) as db:
+            self.assertEqual(finance.cash.balances(db, self.today)[0]['balance_cents'], 50000)
+            self.assertIsNotNone(db.execute('SELECT voided_on FROM card_purchases').fetchone()[0])
+        self.assertEqual(first_invoice_month(date(2025, 6, 21), 20, 5), date(2025, 8, 1))
+
+    def test_version_two_migration_backs_up_cents_and_rolls_back_incomplete_upgrade(self):
+        old_file = self.database.with_name('older.sqlite')
+        with closing(sqlite3.connect(old_file)) as db, db:
+            db.execute('''
+                CREATE TABLE expenses (id INTEGER PRIMARY KEY, amount REAL NOT NULL,
+                    date_incurred TEXT, description TEXT, category TEXT, is_fixed INTEGER, notes TEXT, created_at TEXT)
+            ''')
+            db.execute("INSERT INTO expenses (amount, date_incurred) VALUES (1.005, '2026-11-01')")
+            db.execute("INSERT INTO expenses (amount, date_incurred) VALUES (1e18, '2026-11-01')")
+            db.execute('PRAGMA user_version = 2')
+        with patch.dict(finance.app.config, DATABASE=str(old_file)):
+            with finance.app.app_context():
+                db = finance.get_primary_db()
+                with self.assertRaisesRegex(ValueError, 'fora da faixa monetária'), db:
+                    finance.init_db()
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
+                self.assertNotIn('amount_cents', [row[1] for row in db.execute('PRAGMA table_info(expenses)')])
+                with db:
+                    db.execute('UPDATE expenses SET amount = 3.456 WHERE id = 2')
+                with db:
+                    finance.init_db()
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], finance.SCHEMA_VERSION)
+                self.assertEqual([row[0] for row in db.execute('SELECT amount_cents FROM expenses ORDER BY id')], [101, 346])
+        backups = sorted(self.database.parent.glob(f'{old_file.stem}-pre-v{finance.SCHEMA_VERSION}-*.db'))
+        self.assertEqual(len(backups), 2)
+        with closing(sqlite3.connect(backups[0])) as db:
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM expenses').fetchone()[0], 2)
+
+    def test_das_estimate_respects_reference_period_sublimit_and_factor_boundary(self):
+        at_threshold = finance.calculate_das_advanced(7000.0, 120000.0, 33600.0, competence='2026-11')
+        below = finance.calculate_das_advanced(7000.0, 120000.0, 33599.99, competence='2026-11')
+        self.assertEqual((at_threshold['annex'], at_threshold['estimated_das']), ('III', 420.0))
+        self.assertEqual((below['annex'], below['estimated_das']), ('V', 1085.0))
+        self.assertIn('3.600.000', finance.calculate_das_advanced(7000, 3600000.01, 0)['error'])
+        self.assertIn('2026', finance.calculate_das_advanced(7000, 120000, 0, competence='2027-01')['error'])
+
+    def test_csv_preview_confirmation_reconciliation_deduplication_and_removal(self):
+        root = self.space('Conciliação', 'PF')
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='100', opened_on=self.today)
+        self.post(self.admin, root + '/expenses', description='Mercado', amount='12.75',
+                  category='outros', cash_account_id='1', date_incurred=self.today)
+        statement = f"Ref;Data;Histórico;Valor\nA-1;{self.today};Compra no mercado;-12,75\n".encode()
+        for batch in (1, 2):
+            response = self.post(self.admin, root + '/conciliacao', cash_account_id='1', delimiter=';',
+                                 reference_column='Ref', date_column='Data', description_column='Histórico',
+                                 amount_column='Valor', csv=(io.BytesIO(statement), 'extrato.csv'))
+            self.assertEqual(response.location, f'{root}/conciliacao/{batch}')
+            preview = self.admin.get(response.location).get_data(as_text=True)
+            self.assertIn('Compra no mercado', preview)
+            if batch == 2:
+                self.assertIn('Referência já importada', preview)
+            self.post(self.admin, response.location, action='confirm')
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM statement_entries').fetchone()[0], 1)
+            self.assertEqual(finance.cash.balances(db, self.today)[0]['balance_cents'], 8725)
+        item = root + '/conciliacao/1/item/1'
+        self.assertIn('Mercado', self.admin.get(item).get_data(as_text=True))
+        self.post(self.admin, item, movement='expense:1')
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT matched_movement FROM statement_entries').fetchone()[0], 'expense:1')
+        self.post(self.admin, root + '/conciliacao/1', action='reverse')
+        self.assertEqual(self.admin.get(item).status_code, 404)
+        with self.open_space_database(root) as db:
+            self.assertEqual(finance.cash.balances(db, self.today)[0]['balance_cents'], 8725)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM statement_preview').fetchone()[0], 2)
+
+    def test_investment_and_debt_scenarios(self):
+        growth = project_investment(*map(Decimal, ('1000', '100', '12', '0', '1')))
+        self.assertEqual(growth['nominal'], Decimal('2200.00'))
+        self.assertLess(growth['real'], growth['nominal'])
+        loss = project_investment(*map(Decimal, ('1000', '0', '1', '-10', '0')))
+        self.assertEqual(loss['growth'], Decimal('-100.00'))
+        debt = compare_debt_payment(*map(Decimal, ('1000', '1', '200', '400', '500', '300')))
+        self.assertLess(debt['early_months'], debt['normal_months'])
+        self.assertLess(debt['early_total'], debt['normal_total'])
+        self.assertEqual(debt['reserve_gap'], Decimal('200'))
+
+    def test_reserve_goals_and_latest_valuations_without_double_counting_cash(self):
+        root = self.space('Patrimônio', 'PF')
+        self.post(self.admin, root + '/contas', action='account', name='Reserva', kind='reserve',
+                  opening='200', opened_on=self.today)
+        self.post(self.admin, root + '/patrimonio', action='goal', cash_account_id='1',
+                  name='Emergência', amount='500', target_date='')
+        self.post(self.admin, root + '/patrimonio', action='valuation', name='Equipamento',
+                  kind='asset', amount='1200', valued_on='2025-01-01')
+        self.post(self.admin, root + '/patrimonio', action='valuation', name='Equipamento',
+                  kind='asset', amount='1000', valued_on=self.today)
+        self.post(self.admin, root + '/patrimonio', action='valuation', name='Saldo a quitar',
+                  kind='liability', amount='350', valued_on=self.today)
+        output = self.admin.get(root + '/patrimonio').get_data(as_text=True)
+        self.assertIn('R$ 850,00', output)
+        self.assertIn('R$ 200,00 de R$ 500,00', output)
+        self.assertNotIn('R$ 1.200,00', output)
+
+    def test_contract_proposal_is_excluded_until_activation_and_end_preserves_receipts(self):
+        root = self.space('Operação comercial', 'PJ')
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='0', opened_on=self.today)
+        self.post(self.admin, root + '/contratos', name='Projeto teste', client='Cliente fictício',
+                  months='2', price='75.50', due_on=self.today, request_id=uuid4().hex)
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], 0)
+        for _ in range(2):
+            self.post(self.admin, root + '/contratos/1', action='activate')
+        self.post(self.admin, root + '/compromissos/1', cash_account_id='1', amount='50',
+                  paid_on=self.today, request_id=uuid4().hex)
+        self.assertIn('R$ 75,50', self.admin.get(root + '/contratos').get_data(as_text=True))
+        self.assertIn('R$ 50,00', self.admin.get(root + '/contratos').get_data(as_text=True))
+        self.assertEqual(self.viewer.get(root + '/contratos/1').status_code, 404)
+        self.post(self.admin, root + '/contratos/1', action='end')
+        followup = self.post(self.admin, root + '/compromissos/2', cash_account_id='1', amount='5',
+                             paid_on=self.today, request_id=uuid4().hex)
+        self.assertEqual(followup.status_code, 404)
+        with self.open_space_database(root) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT commitment_id FROM commitment_cancellations').fetchone()[0], 2)
+        report = self.admin.get(root + '/export/monthly.csv').get_data(as_text=True)
+        self.assertIn('Recebimentos operacionais,50.0', report)
+
+    def test_debt_separates_payoff_quote_from_schedule_and_principal_from_expense(self):
+        root = self.space('Dívidas de teste', 'PF')
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='500', opened_on=self.today)
+        self.post(self.admin, root + '/dividas', creditor='Credor fictício', label='Empréstimo informado',
+                  amount='300', annual_cet='27.25', request_id=uuid4().hex)
+        self.post(self.admin, root + '/dividas/1', action='payoff', payoff='250', payoff_date=self.today)
+        due = (date.today() + timedelta(days=3)).isoformat()
+        for nature, amount in (('principal', '300'), ('operational', '20')):
+            self.post(self.admin, root + '/dividas/1', action='installment', nature=nature, amount=amount,
+                      due_on=due, competence=self.today, request_id=uuid4().hex)
+        detail = self.admin.get(root + '/dividas/1').get_data(as_text=True)
+        for value in ('R$ 250,00', 'R$ 320,00', '27,25%'):
+            self.assertIn(value, detail)
+        for identifier, amount in ((1, '30'), (2, '5')):
+            self.post(self.admin, f'{root}/compromissos/{identifier}', cash_account_id='1', amount=amount,
+                      paid_on=self.today, request_id=uuid4().hex)
+        report = self.admin.get(root + '/export/monthly.csv').get_data(as_text=True)
+        self.assertIn('Pagamentos operacionais,5.0', report)
+        self.assertIn('Amortização de principal,30.0', report)
+        self.assertIn('R$ 465,00', self.admin.get(root + '/contas').get_data(as_text=True))
+
+    def test_ofx_banking_uses_existing_preview_and_deduplication(self):
+        root = self.space('Extrato bancário', 'PF')
+        self.post(self.admin, root + '/contas', action='account', name='Banco', kind='bank',
+                  opening='100', opened_on=self.today)
+        timestamp = self.today.replace('-', '') + '120000[-3:BRT]'
+        document = f'''OFXHEADER:100
+DATA:OFXSGML
+CHARSET:1252
+
+<OFX><STMTRS><CURDEF>BRL
+<BANKTRANLIST><STMTTRN>
+<DTPOSTED>{timestamp}
+<TRNAMT>-12.37
+<FITID>PX-01
+<NAME>Serviço
+<MEMO>Compra &amp; teste
+</STMTTRN></BANKTRANLIST></STMTRS></OFX>'''.encode('cp1252')
+        for index in (1, 2):
+            response = self.post(self.admin, root + '/conciliacao', cash_account_id='1', format='ofx',
+                                 csv=(io.BytesIO(document), 'banco.ofx'))
+            self.assertEqual(response.location, f'{root}/conciliacao/{index}')
+            if index == 2:
+                self.assertIn('Referência já importada', self.admin.get(response.location).get_data(as_text=True))
+            self.post(self.admin, response.location, action='confirm')
+        with self.open_space_database(root) as db:
+            rows = db.execute('SELECT description, amount_cents FROM statement_entries').fetchall()
+            self.assertEqual([tuple(row) for row in rows], [('Serviço · Compra & teste', -1237)])
+            self.assertEqual(finance.cash.balances(db, self.today)[0]['balance_cents'], 10000)
+        with self.assertRaisesRegex(ValueError, 'BRL'):
+            parse_ofx(document.replace(b'BRL', b'USD'))
+        with self.assertRaisesRegex(ValueError, 'um único extrato'):
+            parse_ofx(document.replace(b'</OFX>', b'<STMTRS></STMTRS></OFX>'))
+
+    def test_opening_v3_workspace_preserves_balance_and_creates_upgrade_backup(self):
+        root = self.space('Espaço legado', 'PF')
+        self.post(self.admin, root + '/contas', action='account', name='Conta', kind='bank',
+                  opening='43.21', opened_on=self.today)
+        with self.open_space_database(root) as db, db:
+            for table in ('contract_commitments', 'debt_commitments', 'commercial_contracts',
+                          'debts', 'commitment_cancellations'):
+                db.execute(f'DROP TABLE {table}')
+            db.execute('PRAGMA user_version = 3')
+        self.assertEqual(self.admin.get(root + '/contratos').status_code, 200)
+        self.assertIn('R$ 43,21', self.admin.get(root + '/contas').get_data(as_text=True))
+        workspace_id = root.rsplit('/', 1)[-1]
+        backup, = (self.database.parent / 'espacos').glob(f'{workspace_id}-pre-v4-*.db')
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 3)
+            self.assertEqual(db.execute('SELECT opening_cents FROM cash_accounts').fetchone()[0], 4321)

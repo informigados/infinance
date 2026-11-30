@@ -15,12 +15,13 @@ import webbrowser
 from collections import OrderedDict
 from collections.abc import Iterable
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import wraps
 from math import isfinite
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import click
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, send_file, session, url_for
@@ -29,7 +30,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from core.access_control import VALID_ROLES, has_permission
 from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery_code_digest, valid_email, valid_password
 from core.database_backup import backup_database
-from core.planning import parse_number, recovery_scenario, service_price
+from core.planning import compare_debt_payment, parse_number, project_investment, recovery_scenario, service_price
+from core import workspaces as workspace_store
+from core import agreements, assets, cards, cash, commitments as commitment_store, statement_import
+from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
+from core.fiscal import RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced
 
 try:
     from openpyxl import Workbook
@@ -77,7 +82,7 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -122,8 +127,19 @@ POST_LOGIN_ENDPOINTS = {
     'monthly_report',
     'planning',
     'users',
+    'workspaces',
+    'workspace_transfers',
+    'cash_accounts',
+    'credit_cards',
+    'expense_budget',
+    'commitments',
+    'bank_statements',
+    'assets',
+    'contracts',
+    'debts',
 }
 POST_LOGIN_SESSION_KEY = '_post_login_endpoint'
+POST_LOGIN_WORKSPACE_KEY = '_post_login_workspace'
 
 ADMIN_ENDPOINTS = {
     'users',
@@ -132,7 +148,16 @@ ADMIN_ENDPOINTS = {
 }
 
 WRITE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
-WRITE_EXEMPT_ENDPOINTS = {'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'planning'}
+WRITE_EXEMPT_ENDPOINTS = {
+    'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'planning',
+    'workspaces', 'workspace_members', 'workspace_transfers', 'reverse_workspace_transfer',
+}
+UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
+    'logout', 'users', 'approve_user', 'delete_user', 'update_user_username', 'update_user_role',
+    'account_settings', 'change_password', 'about', 'workspaces', 'workspace_members',
+    'workspace_transfers', 'reverse_workspace_transfer',
+}
+WORKSPACE_ENDPOINTS: set[str] = set()
 CLIENTS_PER_PAGE = 12
 SERVICES_PER_PAGE = 12
 TRANSACTIONS_PER_PAGE = 20
@@ -219,49 +244,6 @@ ANNEX_OPTIONS = {
     'III_V': 'Anexo III ou V (Fator R)',
 }
 
-DAS_BRACKETS = {
-    'I': [
-        {'limit': 180000.0, 'nominal': 0.04, 'deduction': 0.0},
-        {'limit': 360000.0, 'nominal': 0.073, 'deduction': 5940.0},
-        {'limit': 720000.0, 'nominal': 0.095, 'deduction': 13860.0},
-        {'limit': 1800000.0, 'nominal': 0.107, 'deduction': 22500.0},
-        {'limit': 3600000.0, 'nominal': 0.143, 'deduction': 87300.0},
-        {'limit': 4800000.0, 'nominal': 0.19, 'deduction': 378000.0},
-    ],
-    'II': [
-        {'limit': 180000.0, 'nominal': 0.045, 'deduction': 0.0},
-        {'limit': 360000.0, 'nominal': 0.078, 'deduction': 5940.0},
-        {'limit': 720000.0, 'nominal': 0.10, 'deduction': 13860.0},
-        {'limit': 1800000.0, 'nominal': 0.112, 'deduction': 22500.0},
-        {'limit': 3600000.0, 'nominal': 0.147, 'deduction': 85500.0},
-        {'limit': 4800000.0, 'nominal': 0.30, 'deduction': 720000.0},
-    ],
-    'III': [
-        {'limit': 180000.0, 'nominal': 0.06, 'deduction': 0.0},
-        {'limit': 360000.0, 'nominal': 0.112, 'deduction': 9360.0},
-        {'limit': 720000.0, 'nominal': 0.135, 'deduction': 17640.0},
-        {'limit': 1800000.0, 'nominal': 0.16, 'deduction': 35640.0},
-        {'limit': 3600000.0, 'nominal': 0.21, 'deduction': 125640.0},
-        {'limit': 4800000.0, 'nominal': 0.33, 'deduction': 648000.0},
-    ],
-    'IV': [
-        {'limit': 180000.0, 'nominal': 0.045, 'deduction': 0.0},
-        {'limit': 360000.0, 'nominal': 0.09, 'deduction': 8100.0},
-        {'limit': 720000.0, 'nominal': 0.102, 'deduction': 12420.0},
-        {'limit': 1800000.0, 'nominal': 0.14, 'deduction': 39780.0},
-        {'limit': 3600000.0, 'nominal': 0.22, 'deduction': 183780.0},
-        {'limit': 4800000.0, 'nominal': 0.33, 'deduction': 828000.0},
-    ],
-    'V': [
-        {'limit': 180000.0, 'nominal': 0.155, 'deduction': 0.0},
-        {'limit': 360000.0, 'nominal': 0.18, 'deduction': 4500.0},
-        {'limit': 720000.0, 'nominal': 0.195, 'deduction': 9900.0},
-        {'limit': 1800000.0, 'nominal': 0.205, 'deduction': 17100.0},
-        {'limit': 3600000.0, 'nominal': 0.23, 'deduction': 62100.0},
-        {'limit': 4800000.0, 'nominal': 0.305, 'deduction': 540000.0},
-    ],
-}
-
 ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
     'users': {
         'email': 'TEXT',
@@ -273,6 +255,14 @@ ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
         'invoice_number': 'TEXT',
         'invoice_description': 'TEXT',
         'expected_pf_tax': 'REAL NOT NULL DEFAULT 0',
+        'amount_cents': "INTEGER CHECK (typeof(amount_cents) IN ('integer', 'null'))",
+        'expected_pf_tax_cents': "INTEGER CHECK (typeof(expected_pf_tax_cents) IN ('integer', 'null'))",
+        'tax_rate_snapshot': 'TEXT',
+        'cash_account_id': 'INTEGER REFERENCES cash_accounts(id)',
+    },
+    'expenses': {
+        'amount_cents': "INTEGER CHECK (typeof(amount_cents) IN ('integer', 'null'))",
+        'cash_account_id': 'INTEGER REFERENCES cash_accounts(id)',
     },
     'services': {
         'cnae_description': 'TEXT',
@@ -282,22 +272,49 @@ ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
 }
 
 
-def get_db() -> sqlite3.Connection:
+def connect_db(path, *, existing=False) -> sqlite3.Connection:
+    target = f'{Path(path).resolve().as_uri()}?mode=rw' if existing else path
+    db = sqlite3.connect(target, uri=existing)
+    try:
+        db.row_factory = sqlite3.Row
+        db.create_function('money_cents', 1, lambda value: to_cents(value, signed=True), deterministic=True)
+        db.create_function('tax_cents', 2, tax_cents, deterministic=True)
+        db.execute('PRAGMA foreign_keys = ON')
+        db.execute('PRAGMA journal_mode = WAL')
+        db.execute('PRAGMA synchronous = NORMAL')
+    except sqlite3.Error:
+        db.close()
+        raise
+    return db
+
+
+def get_primary_db() -> sqlite3.Connection:
     if 'db' not in g:
-        g.db = sqlite3.connect(app.config['DATABASE'])
-        g.db.row_factory = sqlite3.Row
-        g.db.create_function('round_money', 1, lambda value: round(value, 2), deterministic=True)
-        g.db.execute('PRAGMA foreign_keys = ON')
-        g.db.execute('PRAGMA journal_mode = WAL')
-        g.db.execute('PRAGMA synchronous = NORMAL')
+        g.db = connect_db(app.config['DATABASE'])
     return g.db
+
+
+def get_db() -> sqlite3.Connection:
+    if 'active_workspace' not in g:
+        return get_primary_db()
+    if 'workspace_db' not in g:
+        path = workspace_store.workspace_path(app.config['DATABASE'], g.active_workspace['id'])
+        try:
+            g.workspace_db = connect_db(path, existing=True)
+        except sqlite3.OperationalError:
+            abort(503, description='A base deste espaço está indisponível.')
+        if g.workspace_db.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION:
+            with g.workspace_db:
+                init_db(g.workspace_db, primary=False)
+    return g.workspace_db
 
 
 @app.teardown_appcontext
 def close_db(exception: Exception | None) -> None:
-    db = g.pop('db', None)
-    if db is not None:
-        db.close()
+    for name in ('workspace_db', 'db'):
+        db = g.pop(name, None)
+        if db is not None:
+            db.close()
 
 
 def ensure_column(cur: sqlite3.Cursor, table: str, column: str, ddl: str) -> None:
@@ -312,8 +329,8 @@ def ensure_column(cur: sqlite3.Cursor, table: str, column: str, ddl: str) -> Non
         cur.execute(f'ALTER TABLE {table} ADD COLUMN {column} {ddl}')
 
 
-def init_db() -> None:
-    db = get_db()
+def init_db(db=None, *, primary=True) -> None:
+    db = db if db is not None else get_primary_db()
     with closing(db.cursor()) as cur:
         cur.execute('BEGIN IMMEDIATE')
         version = cur.execute('PRAGMA user_version').fetchone()[0]
@@ -322,9 +339,9 @@ def init_db() -> None:
         if version == SCHEMA_VERSION:
             return
         if cur.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchone():
-            database = Path(app.config['DATABASE'])
+            database = Path(cur.execute('PRAGMA database_list').fetchone()[2])
             timestamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-            backup_database(database, database.with_name(f'infinance-pre-v{SCHEMA_VERSION}-{timestamp}.db'))
+            backup_database(database, database.with_name(f'{database.stem}-pre-v{SCHEMA_VERSION}-{timestamp}.db'))
         schema = '''
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -418,11 +435,28 @@ def init_db() -> None:
         ensure_column(cur, 'users', 'is_approved', 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))')
         ensure_column(cur, 'users', 'recovery_code_hash', 'TEXT')
         cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)')
-        seed_data(cur, version)
-        cur.execute('PRAGMA user_version = 2')
+        if primary:
+            workspace_store.install_schema(cur)
+        cash.install_schema(cur)
+        cards.install_schema(cur)
+        commitment_store.install_schema(cur)
+        statement_import.install_schema(cur)
+        assets.install_schema(cur)
+        agreements.install_schema(cur)
+        for table, columns in (
+            ('transactions', ('amount_cents', 'expected_pf_tax_cents', 'tax_rate_snapshot', 'cash_account_id')),
+            ('expenses', ('amount_cents', 'cash_account_id')),
+        ):
+            for column in columns:
+                ensure_column(cur, table, column, ALLOWED_SCHEMA_ALTERS[table][column])
+        cur.execute('CREATE INDEX IF NOT EXISTS idx_transactions_cash ON transactions(cash_account_id, date_received)')
+        cur.execute('CREATE INDEX IF NOT EXISTS idx_expenses_cash ON expenses(cash_account_id, date_incurred)')
+        migrate_legacy_amounts(cur)
+        seed_data(cur, version, primary=primary)
+        cur.execute(f'PRAGMA user_version = {SCHEMA_VERSION}')
 
 
-def seed_data(cur: sqlite3.Cursor, previous_version: int) -> None:
+def seed_data(cur: sqlite3.Cursor, previous_version: int, *, primary: bool) -> None:
     user_count = cur.execute('SELECT COUNT(*) AS total FROM users').fetchone()['total']
     client_count = cur.execute('SELECT COUNT(*) AS total FROM clients').fetchone()['total']
     service_count = cur.execute('SELECT COUNT(*) AS total FROM services').fetchone()['total']
@@ -433,7 +467,7 @@ def seed_data(cur: sqlite3.Cursor, previous_version: int) -> None:
     today = datetime.now().strftime('%Y-%m-%d')
 
     admin_password = os.getenv('INFINANCE_ADMIN_PASSWORD')
-    if user_count == 0 and admin_password:
+    if primary and user_count == 0 and admin_password:
         admin_username = get_default_system_username()
         admin_email = normalize_email(os.getenv('INFINANCE_ADMIN_EMAIL', ''))
         if not valid_password(admin_password):
@@ -446,7 +480,7 @@ def seed_data(cur: sqlite3.Cursor, previous_version: int) -> None:
                VALUES (?, ?, ?, 'admin', ?)''',
             (admin_username, admin_email or None, generate_password_hash(admin_password), now),
         )
-    elif (legacy_admin := cur.execute(
+    elif primary and (legacy_admin := cur.execute(
         "SELECT id, username, password_hash FROM users WHERE role = 'admin' AND id = 1"
     ).fetchone()) and check_password_hash(legacy_admin['password_hash'], 'Admin@123'):
         cur.execute(
@@ -454,7 +488,7 @@ def seed_data(cur: sqlite3.Cursor, previous_version: int) -> None:
             (generate_password_hash(secrets.token_urlsafe(32)), legacy_admin['id']),
         )
 
-    demo = previous_version == 0 and user_count == 0 and os.getenv('INFINANCE_DEMO') == '1'
+    demo = primary and previous_version == 0 and user_count == 0 and os.getenv('INFINANCE_DEMO') == '1'
     if demo and client_count == 0:
         cur.executemany(
             'INSERT INTO clients (name, person_type, notes, created_at) VALUES (?, ?, ?, ?)',
@@ -555,11 +589,11 @@ def count_users() -> int:
 
 
 def get_user_by_id(user_id: int) -> sqlite3.Row | None:
-    return fetch_one('SELECT * FROM users WHERE id = ?', (user_id,))
+    return get_primary_db().execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
 
 
 def get_user_by_username(username: str) -> sqlite3.Row | None:
-    return fetch_one('SELECT * FROM users WHERE username = ?', (normalize_username(username),))
+    return get_primary_db().execute('SELECT * FROM users WHERE username = ?', (normalize_username(username),)).fetchone()
 
 
 def get_current_user() -> dict[str, Any] | None:
@@ -591,16 +625,20 @@ def get_current_user() -> dict[str, Any] | None:
 
 
 def queue_post_login_endpoint(endpoint: str | None) -> None:
+    session.pop(POST_LOGIN_WORKSPACE_KEY, None)
     if endpoint in POST_LOGIN_ENDPOINTS:
         session[POST_LOGIN_SESSION_KEY] = endpoint
+        if workspace_id := g.get('requested_workspace'):
+            session[POST_LOGIN_WORKSPACE_KEY] = workspace_id
         return
     session.pop(POST_LOGIN_SESSION_KEY, None)
 
 
 def consume_post_login_target() -> str:
     endpoint = session.pop(POST_LOGIN_SESSION_KEY, None)
+    workspace_id = session.pop(POST_LOGIN_WORKSPACE_KEY, None)
     if endpoint in POST_LOGIN_ENDPOINTS:
-        return url_for(endpoint)
+        return url_for(endpoint, workspace_id=workspace_id) if workspace_id and endpoint in WORKSPACE_ENDPOINTS else url_for(endpoint)
     return url_for('dashboard')
 
 
@@ -650,7 +688,8 @@ def is_admin_user() -> bool:
 
 def can_write_data() -> bool:
     user = get_current_user()
-    return has_permission(user['role'], 'write') if user else False
+    workspace = g.get('active_workspace')
+    return has_permission(workspace['role'] if workspace else user['role'], 'write') if user else False
 
 
 def admin_required(view_function):
@@ -672,11 +711,24 @@ def safe_float(value: Any, default: float | None = None) -> float | None:
 
 
 def form_amount(field: str, default: float | None = None) -> float | None:
+    cents = form_cents(field)
+    if cents is not None:
+        return reais(cents)
+    return default if not request.form.get(field, '').strip() else None
+
+
+def form_cents(field, default=None):
     raw = request.form.get(field, '').strip()
     if not raw:
         return default
-    amount = safe_float(raw)
-    return round(amount, 2) if amount is not None and 0 <= amount <= 999_999_999_999.99 else None
+    try:
+        return to_cents(raw)
+    except ValueError:
+        return None
+
+
+def form_cash_account(event_date, fallback=None):
+    return cash.assigned_account(get_db(), request.form.get('cash_account_id', str(fallback or '')), event_date)
 
 
 def transaction_references_exist(client_id: int, service_id: int) -> bool:
@@ -704,19 +756,13 @@ def parse_date_or_default(raw_value: str, default: str | None = None) -> str:
     if not value:
         return default or datetime.now().strftime('%Y-%m-%d')
     try:
-        datetime.strptime(value, '%Y-%m-%d')
-        return value
+        return datetime.strptime(value, '%Y-%m-%d').date().isoformat()
     except ValueError:
         return default or datetime.now().strftime('%Y-%m-%d')
 
 
 def parse_month_or_default(raw_month: str) -> str:
-    month = (raw_month or '').strip()
-    try:
-        datetime.strptime(month, '%Y-%m')
-        return month
-    except ValueError:
-        return datetime.now().strftime('%Y-%m')
+    return parse_month_or_none(raw_month) or datetime.now().strftime('%Y-%m')
 
 
 def parse_month_or_none(raw_month: str) -> str | None:
@@ -724,8 +770,7 @@ def parse_month_or_none(raw_month: str) -> str | None:
     if not month:
         return None
     try:
-        datetime.strptime(month, '%Y-%m')
-        return month
+        return datetime.strptime(month, '%Y-%m').date().isoformat()[:7]
     except ValueError:
         return None
 
@@ -769,8 +814,10 @@ def month_to_date_range(month: str) -> tuple[str, str] | None:
     if parsed_month is None:
         return None
     month_start = datetime.strptime(parsed_month, '%Y-%m').replace(day=1)
+    if month_start.year == 9999 and month_start.month == 12:
+        return '9999-12-01', '9999-12-32'
     next_month = (month_start + timedelta(days=32)).replace(day=1)
-    return month_start.strftime('%Y-%m-%d'), next_month.strftime('%Y-%m-%d')
+    return month_start.date().isoformat(), next_month.date().isoformat()
 
 
 def parse_annex(raw_annex: str, default: str = 'III') -> str:
@@ -829,74 +876,6 @@ def calculate_transaction(amount: float, channel: str, invoice_issued: bool, ser
     }
 
 
-def calculate_das_advanced(
-    monthly_revenue: float,
-    rbt12: float,
-    payroll_12m: float,
-    annex_mode: str = 'III_V',
-    forced_annex: str | None = None,
-) -> dict[str, Any]:
-    monthly_revenue = max(monthly_revenue, 0.0)
-    rbt12 = max(rbt12, 0.0)
-    payroll_12m = max(payroll_12m, 0.0)
-
-    if rbt12 <= 0:
-        return {
-            'error': 'Informe uma receita bruta acumulada dos últimos 12 meses (RBT12) maior que zero.',
-        }
-
-    if rbt12 > 4_800_000:
-        return {
-            'error': 'RBT12 acima de R$ 4.800.000,00. O cálculo simplificado aqui não cobre esse regime.',
-        }
-
-    if forced_annex is not None and forced_annex not in DAS_BRACKETS:
-        return {
-            'error': 'Anexo forçado inválido. Use I, II, III, IV ou V.',
-        }
-
-    factor_r = payroll_12m / rbt12
-    annex_mode = parse_annex(annex_mode, 'III_V')
-
-    if forced_annex in DAS_BRACKETS:
-        annex = forced_annex
-        uses_factor_r = forced_annex in {'III', 'V'} and annex_mode == 'III_V'
-    elif annex_mode == 'III_V':
-        annex = 'III' if Decimal(str(payroll_12m)) >= Decimal(str(rbt12)) * Decimal('0.28') else 'V'
-        uses_factor_r = True
-    else:
-        annex = annex_mode if annex_mode in DAS_BRACKETS else 'III'
-        uses_factor_r = False
-
-    bracket = DAS_BRACKETS[annex][-1]
-    for item in DAS_BRACKETS[annex]:
-        if rbt12 <= item['limit']:
-            bracket = item
-            break
-
-    effective_rate = ((rbt12 * bracket['nominal']) - bracket['deduction']) / rbt12
-    effective_rate = max(effective_rate, 0.0)
-    estimated_das = monthly_revenue * effective_rate
-
-    return {
-        'error': None,
-        'annex': annex,
-        'monthly_revenue': monthly_revenue,
-        'rbt12': rbt12,
-        'payroll_12m': payroll_12m,
-        'factor_r': factor_r,
-        'factor_r_percent': factor_r * 100,
-        'annex_mode': annex_mode,
-        'uses_factor_r': uses_factor_r,
-        'nominal_rate': bracket['nominal'],
-        'effective_rate': effective_rate,
-        'deduction': bracket['deduction'],
-        'estimated_das': estimated_das,
-        'target_rate_28_gap': max((0.28 * rbt12) - payroll_12m, 0.0) if uses_factor_r else 0.0,
-        'bracket_limit': bracket['limit'],
-    }
-
-
 def get_transactions_filtered(
     month: str | None = None,
     limit: int | None = None,
@@ -948,13 +927,15 @@ def get_transactions_filtered(
     rendered: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
-        item['calc'] = calculate_transaction(
-            amount=row['amount'],
-            channel=row['channel'],
-            invoice_issued=bool(row['invoice_issued']),
-            service_tax_rate=row['tax_rate'],
-            expected_pf_tax=row['expected_pf_tax'],
-        )
+        gross = max(row['amount_cents'], 0)
+        invoice_tax = tax_cents(gross, row['tax_rate_snapshot'] or '0') if row['channel'] == 'PJ' and row['invoice_issued'] else 0
+        pf_tax = max(row['expected_pf_tax_cents'], 0) if row['channel'] == 'PF' else 0
+        tax = invoice_tax + pf_tax
+        item['calc'] = {
+            'gross': reais(gross), 'invoice_tax': reais(invoice_tax), 'pf_tax': reais(pf_tax),
+            'total_tax': reais(tax), 'net': reais(gross - tax),
+            'effective_rate': round(100 * tax / gross, 2) if gross else 0.0,
+        }
         rendered.append(item)
 
     return rendered
@@ -996,7 +977,7 @@ def count_transactions_filtered(month: str | None = None, search: str | None = N
     return int(row['total'] or 0) if row is not None else 0
 
 
-def summarize_transactions_sql(month: str | None = None) -> dict[str, float | int]:
+def summarize_transactions_cents(month: str | None = None) -> dict[str, int]:
     params: list[Any] = []
     where_clauses = ["t.status = 'recebido'"]
 
@@ -1009,12 +990,12 @@ def summarize_transactions_sql(month: str | None = None) -> dict[str, float | in
 
     query = '''
         SELECT
-            COALESCE(SUM(round_money(max(t.amount, 0))), 0) AS gross_total,
+            COALESCE(SUM(max(t.amount_cents, 0)), 0) AS gross_total,
             COALESCE(SUM(CASE WHEN t.channel = 'PJ' AND t.invoice_issued = 1
-                THEN round_money(round_money(max(t.amount, 0)) * max(s.tax_rate, 0)) ELSE 0 END), 0) AS invoice_tax_total,
-            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN round_money(max(t.expected_pf_tax, 0)) ELSE 0 END), 0) AS pf_tax_total,
-            COALESCE(SUM(CASE WHEN t.channel = 'PJ' THEN round_money(max(t.amount, 0)) ELSE 0 END), 0) AS pj_total,
-            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN round_money(max(t.amount, 0)) ELSE 0 END), 0) AS pf_total,
+                THEN tax_cents(max(t.amount_cents, 0), COALESCE(t.tax_rate_snapshot, '0')) ELSE 0 END), 0) AS invoice_tax_total,
+            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN max(t.expected_pf_tax_cents, 0) ELSE 0 END), 0) AS pf_tax_total,
+            COALESCE(SUM(CASE WHEN t.channel = 'PJ' THEN max(t.amount_cents, 0) ELSE 0 END), 0) AS pj_total,
+            COALESCE(SUM(CASE WHEN t.channel = 'PF' THEN max(t.amount_cents, 0) ELSE 0 END), 0) AS pf_total,
             COALESCE(SUM(CASE WHEN t.invoice_issued = 1 THEN 1 ELSE 0 END), 0) AS invoice_count
         FROM transactions t
         JOIN services s ON s.id = t.service_id
@@ -1022,34 +1003,18 @@ def summarize_transactions_sql(month: str | None = None) -> dict[str, float | in
     if where_clauses:
         query += ' WHERE ' + ' AND '.join(where_clauses)
 
-    row = fetch_one(query, tuple(params))
-    if row is None:
-        return {
-            'gross_total': 0.0,
-            'net_total': 0.0,
-            'invoice_tax_total': 0.0,
-            'pf_tax_total': 0.0,
-            'total_tax_total': 0.0,
-            'pj_total': 0.0,
-            'pf_total': 0.0,
-            'invoice_count': 0,
-        }
+    totals = dict(fetch_one(query, tuple(params)))
+    totals['total_tax_total'] = totals['invoice_tax_total'] + totals['pf_tax_total']
+    totals['net_total'] = totals['gross_total'] - totals['total_tax_total']
+    return totals
 
-    gross_total = round(row['gross_total'], 2)
-    invoice_tax_total = round(row['invoice_tax_total'], 2)
-    pf_tax_total = round(row['pf_tax_total'], 2)
-    total_tax_total = round(invoice_tax_total + pf_tax_total, 2)
-    net_total = round(gross_total - total_tax_total, 2)
-    return {
-        'gross_total': gross_total,
-        'net_total': net_total,
-        'invoice_tax_total': invoice_tax_total,
-        'pf_tax_total': pf_tax_total,
-        'total_tax_total': total_tax_total,
-        'pj_total': round(row['pj_total'], 2),
-        'pf_total': round(row['pf_total'], 2),
-        'invoice_count': int(row['invoice_count'] or 0),
-    }
+
+def present_income_totals(cents):
+    return {key: value if key == 'invoice_count' else reais(value) for key, value in cents.items()}
+
+
+def summarize_transactions_sql(month: str | None = None) -> dict[str, float | int]:
+    return present_income_totals(summarize_transactions_cents(month))
 
 
 def get_expenses_filtered(
@@ -1058,7 +1023,10 @@ def get_expenses_filtered(
     offset: int = 0,
     search: str | None = None,
 ) -> list[sqlite3.Row]:
-    query = 'SELECT * FROM expenses'
+    query = '''
+        SELECT id, description, category, amount_cents / 100.0 AS amount, amount_cents,
+               date_incurred, is_fixed, notes, created_at, cash_account_id FROM expenses
+    '''
     params: list[Any] = []
     where_clauses: list[str] = []
 
@@ -1122,7 +1090,7 @@ def count_expenses_filtered(month: str | None = None, search: str | None = None)
 
 
 def summarize_expenses_total(month: str | None = None, search: str | None = None) -> float:
-    query = 'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses'
+    query = 'SELECT COALESCE(SUM(amount_cents), 0) AS total FROM expenses'
     params: list[Any] = []
     where_clauses: list[str] = []
 
@@ -1148,21 +1116,23 @@ def summarize_expenses_total(month: str | None = None, search: str | None = None
         query += ' WHERE ' + ' AND '.join(where_clauses)
 
     row = fetch_one(query, tuple(params))
-    return float(row['total'] or 0.0) if row is not None else 0.0
+    return reais(row['total']) if row is not None else 0.0
 
 
 def build_monthly_report_data(month: str) -> dict[str, Any]:
     transactions = get_transactions_filtered(month, received_only=True)
     expenses = get_expenses_filtered(month)
 
-    income_totals = summarize_transactions_sql(month)
-    expense_total = round(sum(float(row['amount']) for row in expenses), 2)
-    profit_after_expenses = round(float(income_totals['net_total']) - expense_total, 2)
+    totals = summarize_transactions_cents(month)
+    income_totals = present_income_totals(totals)
+    total_expense_cents = sum(row['amount_cents'] for row in expenses)
+    expense_total = reais(total_expense_cents)
+    profit_after_expenses = reais(totals['net_total'] - total_expense_cents)
 
-    by_category: dict[str, float] = {}
+    by_category: dict[str, int] = {}
     for expense in expenses:
         key = expense['category']
-        by_category[key] = by_category.get(key, 0.0) + float(expense['amount'])
+        by_category[key] = by_category.get(key, 0) + expense['amount_cents']
 
     report_data = {
         'month': month,
@@ -1171,7 +1141,8 @@ def build_monthly_report_data(month: str) -> dict[str, Any]:
         'income_totals': income_totals,
         'expense_total': expense_total,
         'profit_after_expenses': profit_after_expenses,
-        'expense_by_category': by_category,
+        'expense_by_category': {key: reais(value) for key, value in by_category.items()},
+        'cash_flow': cash.month_flow(get_db(), *month_to_date_range(month), date.today().isoformat()),
     }
     report_data['insights'] = build_monthly_insights(report_data)
     return report_data
@@ -1350,6 +1321,8 @@ def verify_csrf() -> Response | None:
         flash(CSRF_EXPIRED_MESSAGE, 'error')
         if request.endpoint in {'login', 'register_account', 'recover_account'}:
             return redirect(url_for(request.endpoint))
+        if workspace_id := g.get('requested_workspace'):
+            return redirect(url_for('dashboard', workspace_id=workspace_id))
         return redirect(url_for('dashboard'))
 
     return None
@@ -1367,18 +1340,27 @@ def enforce_auth_and_permissions() -> Response | None:
             queue_post_login_endpoint(endpoint)
         else:
             session.pop(POST_LOGIN_SESSION_KEY, None)
+            session.pop(POST_LOGIN_WORKSPACE_KEY, None)
         return redirect(url_for('login'))
 
     if user['must_change_password'] and endpoint not in {'change_password', 'logout'}:
         return redirect(url_for('change_password'))
 
+    if workspace_id := g.get('requested_workspace'):
+        g.active_workspace = workspace_store.select_workspace(get_primary_db(), user['id'], workspace_id)
+
     if endpoint in ADMIN_ENDPOINTS and not has_permission(user['role'], 'admin'):
         flash('Acesso restrito a administradores.', 'error')
         return redirect(url_for('dashboard'))
 
-    if request.method in WRITE_METHODS and endpoint not in WRITE_EXEMPT_ENDPOINTS and not has_permission(user['role'], 'write'):
+    if request.method in WRITE_METHODS and endpoint not in WRITE_EXEMPT_ENDPOINTS and not can_write_data():
         flash('Seu perfil possui permissão apenas de leitura.', 'error')
         return redirect(url_for('dashboard'))
+
+    if endpoint in WORKSPACE_ENDPOINTS and request.method in {'GET', 'HEAD'}:
+        db = get_db()
+        if not db.in_transaction:
+            db.execute('BEGIN')
 
     return None
 
@@ -1425,6 +1407,8 @@ def inject_globals() -> dict[str, Any]:
         'csrf_token': get_or_create_csrf_token,
         'current_endpoint': request.endpoint or '',
         'current_user': user,
+        'active_workspace': g.get('active_workspace'),
+        'show_workspace': request.endpoint in WORKSPACE_ENDPOINTS,
         'can_write': can_write_data(),
         'is_admin': has_permission(user['role'], 'admin') if user else False,
         'asset_url': asset_url,
@@ -1773,7 +1757,12 @@ def delete_user(user_id: int) -> Response:
         flash('Não é permitido excluir o último usuário do sistema.', 'error')
         return redirect(url_for('users'))
 
-    execute('DELETE FROM users WHERE id = ?', (user_id,))
+    try:
+        execute('DELETE FROM users WHERE id = ?', (user_id,))
+    except sqlite3.IntegrityError:
+        get_primary_db().rollback()
+        flash('O usuário é titular de um espaço financeiro.', 'error')
+        return redirect(url_for('users'))
     flash('Usuário excluído com sucesso.', 'success')
     return redirect(url_for('users'))
 
@@ -2072,12 +2061,12 @@ def transactions() -> str:
     if request.method == 'POST':
         client_id = request.form.get('client_id', type=int)
         service_id = request.form.get('service_id', type=int)
-        amount = form_amount('amount')
+        amount = form_cents('amount')
         channel = request.form.get('channel', 'PJ').strip().upper()
         invoice_issued = 1 if request.form.get('invoice_issued') == 'on' else 0
         invoice_number = request.form.get('invoice_number', '').strip()
         invoice_description = request.form.get('invoice_description', '').strip()
-        expected_pf_tax = form_amount('expected_pf_tax', 0.0)
+        expected_pf_tax = form_cents('expected_pf_tax', 0)
         date_received = parse_date_or_default(request.form.get('date_received', ''))
         status = request.form.get('status', 'recebido').strip()
         notes = request.form.get('notes', '').strip()
@@ -2100,24 +2089,31 @@ def transactions() -> str:
         if status not in TRANSACTION_STATUS:
             status = 'recebido'
 
+        try:
+            account_id = form_cash_account(date_received)
+        except ValueError as exc:
+            flash(str(exc), 'error')
+            return redirect(url_for('transactions'))
         execute(
             '''INSERT INTO transactions (
                    client_id, service_id, amount, channel, invoice_issued, invoice_number,
-                   invoice_description, expected_pf_tax, date_received, status, notes, created_at
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                   invoice_description, expected_pf_tax, date_received, status, notes, created_at,
+                   amount_cents, expected_pf_tax_cents, cash_account_id
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
             (
                 client_id,
                 service_id,
-                amount,
+                reais(amount),
                 channel,
                 invoice_issued,
                 invoice_number,
                 invoice_description,
-                expected_pf_tax,
+                reais(expected_pf_tax),
                 date_received,
                 status,
                 notes,
                 datetime.now().isoformat(timespec='seconds'),
+                amount, expected_pf_tax, account_id,
             ),
         )
         flash('Entrada cadastrada com sucesso.', 'success')
@@ -2141,6 +2137,7 @@ def transactions() -> str:
         'transactions.html',
         clients=client_rows,
         services=service_rows,
+        cash_accounts=cash.accounts(get_db()),
         transactions=rendered,
         selected_month=selected_month or '',
         search_query=search_query,
@@ -2158,12 +2155,12 @@ def edit_transaction(transaction_id: int) -> str:
     if request.method == 'POST':
         client_id = request.form.get('client_id', type=int)
         service_id = request.form.get('service_id', type=int)
-        amount = form_amount('amount')
+        amount = form_cents('amount')
         channel = request.form.get('channel', row['channel']).strip().upper()
         invoice_issued = 1 if request.form.get('invoice_issued') == 'on' else 0
         invoice_number = request.form.get('invoice_number', '').strip()
         invoice_description = request.form.get('invoice_description', '').strip()
-        expected_pf_tax = form_amount('expected_pf_tax', 0.0)
+        expected_pf_tax = form_cents('expected_pf_tax', 0)
         date_received = parse_date_or_default(request.form.get('date_received', ''), row['date_received'])
         status = request.form.get('status', row['status']).strip()
         notes = request.form.get('notes', '').strip()
@@ -2182,24 +2179,32 @@ def edit_transaction(transaction_id: int) -> str:
         if status not in TRANSACTION_STATUS:
             status = row['status']
 
+        try:
+            account_id = form_cash_account(date_received, row['cash_account_id'])
+        except ValueError as exc:
+            flash(str(exc), 'error')
+            return redirect(url_for('edit_transaction', transaction_id=transaction_id))
         execute(
             '''UPDATE transactions
                SET client_id = ?, service_id = ?, amount = ?, channel = ?, invoice_issued = ?,
                    invoice_number = ?, invoice_description = ?, expected_pf_tax = ?, date_received = ?,
-                   status = ?, notes = ?
+                   status = ?, notes = ?, amount_cents = ?, expected_pf_tax_cents = ?, cash_account_id = ?,
+                   tax_rate_snapshot = CASE WHEN service_id = ? THEN tax_rate_snapshot ELSE
+                       (SELECT CAST(tax_rate AS TEXT) FROM services WHERE id = ?) END
                WHERE id = ?''',
             (
                 client_id,
                 service_id,
-                amount,
+                reais(amount),
                 channel,
                 invoice_issued,
                 invoice_number,
                 invoice_description,
-                expected_pf_tax,
+                reais(expected_pf_tax),
                 date_received,
                 status,
                 notes,
+                amount, expected_pf_tax, account_id, service_id, service_id,
                 transaction_id,
             ),
         )
@@ -2208,7 +2213,10 @@ def edit_transaction(transaction_id: int) -> str:
 
     client_rows = fetch_all('SELECT * FROM clients ORDER BY name ASC')
     service_rows = fetch_all('SELECT * FROM services ORDER BY name ASC')
-    return render_template('transaction_edit.html', transaction=row, clients=client_rows, services=service_rows)
+    return render_template(
+        'transaction_edit.html', transaction=row, clients=client_rows, services=service_rows,
+        cash_accounts=cash.accounts(get_db()),
+    )
 
 
 @app.route('/transactions/<int:transaction_id>/delete', methods=['POST'])
@@ -2223,7 +2231,7 @@ def expenses() -> str:
     if request.method == 'POST':
         description = request.form.get('description', '').strip()
         category = request.form.get('category', 'outros').strip()
-        amount = form_amount('amount')
+        amount = form_cents('amount')
         date_incurred = parse_date_or_default(request.form.get('date_incurred', ''))
         is_fixed = 1 if request.form.get('is_fixed') == 'on' else 0
         notes = request.form.get('notes', '').strip()
@@ -2235,10 +2243,16 @@ def expenses() -> str:
         if category not in EXPENSE_CATEGORIES:
             category = 'outros'
 
+        try:
+            account_id = form_cash_account(date_incurred)
+        except ValueError as exc:
+            flash(str(exc), 'error')
+            return redirect(url_for('expenses'))
         execute(
-            '''INSERT INTO expenses (description, category, amount, date_incurred, is_fixed, notes, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)''',
-            (description, category, amount, date_incurred, is_fixed, notes, datetime.now().isoformat(timespec='seconds')),
+            '''INSERT INTO expenses (description, category, amount, date_incurred, is_fixed, notes, created_at,
+                                     amount_cents, cash_account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+            (description, category, reais(amount), date_incurred, is_fixed, notes,
+             datetime.now().isoformat(timespec='seconds'), amount, account_id),
         )
         flash('Despesa cadastrada com sucesso.', 'success')
         return redirect(url_for('expenses'))
@@ -2258,6 +2272,7 @@ def expenses() -> str:
     return render_template(
         'expenses.html',
         expenses=rows,
+        cash_accounts=cash.accounts(get_db()),
         expense_total=total,
         selected_month=selected_month or '',
         search_query=search_query,
@@ -2275,7 +2290,7 @@ def edit_expense(expense_id: int) -> str:
     if request.method == 'POST':
         description = request.form.get('description', '').strip()
         category = request.form.get('category', row['category']).strip()
-        amount = form_amount('amount')
+        amount = form_cents('amount')
         date_incurred = parse_date_or_default(request.form.get('date_incurred', ''), row['date_incurred'])
         is_fixed = 1 if request.form.get('is_fixed') == 'on' else 0
         notes = request.form.get('notes', '').strip()
@@ -2287,16 +2302,22 @@ def edit_expense(expense_id: int) -> str:
         if category not in EXPENSE_CATEGORIES:
             category = row['category']
 
+        try:
+            account_id = form_cash_account(date_incurred, row['cash_account_id'])
+        except ValueError as exc:
+            flash(str(exc), 'error')
+            return redirect(url_for('edit_expense', expense_id=expense_id))
         execute(
             '''UPDATE expenses
-               SET description = ?, category = ?, amount = ?, date_incurred = ?, is_fixed = ?, notes = ?
+               SET description = ?, category = ?, amount = ?, date_incurred = ?, is_fixed = ?, notes = ?,
+                   amount_cents = ?, cash_account_id = ?
                WHERE id = ?''',
-            (description, category, amount, date_incurred, is_fixed, notes, expense_id),
+            (description, category, reais(amount), date_incurred, is_fixed, notes, amount, account_id, expense_id),
         )
         flash('Despesa atualizada com sucesso.', 'success')
         return redirect(url_for('expenses'))
 
-    return render_template('expense_edit.html', expense=row)
+    return render_template('expense_edit.html', expense=row, cash_accounts=cash.accounts(get_db()))
 
 
 @app.route('/expenses/<int:expense_id>/delete', methods=['POST'])
@@ -2365,8 +2386,10 @@ def simulator() -> str:
 def das_advanced() -> str:
     company = get_company_settings()
     payroll_default_12m = (float(company['payroll_monthly']) + float(company['prolabore_monthly'])) * 12
+    today = datetime.now()
     result = None
     input_data = {
+        'competence': today.strftime('%Y-%m') if today.year == RULE_YEAR else f'{RULE_YEAR}-12',
         'monthly_revenue': 0.0,
         'rbt12': 0.0,
         'payroll_12m': payroll_default_12m,
@@ -2376,23 +2399,28 @@ def das_advanced() -> str:
 
     if request.method == 'POST':
         input_data = {
-            'monthly_revenue': safe_float(request.form.get('monthly_revenue'), 0.0),
-            'rbt12': safe_float(request.form.get('rbt12'), 0.0),
-            'payroll_12m': safe_float(request.form.get('payroll_12m'), payroll_default_12m),
+            'competence': request.form.get('competence', '').strip(),
+            'monthly_revenue': form_amount('monthly_revenue', 0.0),
+            'rbt12': form_amount('rbt12', 0.0),
+            'payroll_12m': form_amount('payroll_12m', payroll_default_12m),
             'annex_mode': parse_annex(request.form.get('annex_mode', 'III_V'), 'III_V'),
             'forced_annex': request.form.get('forced_annex', '').strip().upper(),
         }
 
-        forced_annex = input_data['forced_annex'] if input_data['forced_annex'] in DAS_BRACKETS else None
-        result = calculate_das_advanced(
-            monthly_revenue=input_data['monthly_revenue'],
-            rbt12=input_data['rbt12'],
-            payroll_12m=input_data['payroll_12m'],
-            annex_mode=input_data['annex_mode'],
-            forced_annex=forced_annex,
-        )
+        if any(input_data[field] is None for field in ('monthly_revenue', 'rbt12', 'payroll_12m')):
+            result = {'error': 'Informe valores monetários válidos.'}
+        else:
+            result = calculate_das_advanced(
+                monthly_revenue=input_data['monthly_revenue'],
+                rbt12=input_data['rbt12'],
+                payroll_12m=input_data['payroll_12m'],
+                annex_mode=input_data['annex_mode'],
+                forced_annex=input_data['forced_annex'] or None,
+                competence=input_data['competence'],
+            )
 
-    return render_template('das.html', result=result, input_data=input_data, company=company)
+    return render_template('das.html', result=result, input_data=input_data, company=company,
+                           rule_year=RULE_YEAR, rule_source=RULE_SOURCE, sublimit_source=SUBLIMIT_SOURCE)
 
 
 @app.route('/reports/monthly')
@@ -2423,6 +2451,25 @@ def planning():
              'tax_percent': 'Tributos sobre o preço (%)', 'margin_percent': 'Margem desejada (%)'},
             {'cost': 'Custo total', 'price': 'Preço estimado'},
         ),
+        'debt': (
+            'Antecipação de dívida',
+            'Cenário de parcela fixa com juros mensais. A antecipação reduz o principal hoje. Informe os valores do contrato. Multas, descontos e custos extras ficam fora desta estimativa.',
+            compare_debt_payment,
+            {'balance': 'Saldo principal', 'interest': 'Juros mensais (%)', 'installment': 'Parcela mensal',
+             'extra_payment': 'Antecipação hoje', 'free_cash': 'Caixa livre hoje', 'minimum_reserve': 'Reserva mínima'},
+            {'normal_months': 'Prazo original', 'early_months': 'Prazo após antecipação',
+             'normal_total': 'Total sem antecipação', 'early_total': 'Total com antecipação',
+             'interest_savings': 'Diferença de juros', 'cash_after': 'Caixa após antecipar', 'reserve_gap': 'Falta para a reserva mínima'},
+        ),
+        'investment': (
+            'Projeção de investimento',
+            'Use uma taxa mensal assumida já líquida das taxas e dos tributos relevantes. Os aportes ocorrem no fim do mês. O saldo real é ajustado pela inflação informada.',
+            project_investment,
+            {'initial': 'Capital inicial', 'contribution': 'Aporte mensal', 'months': 'Meses',
+             'monthly_return': 'Retorno mensal líquido (%)', 'monthly_inflation': 'Inflação mensal (%)'},
+            {'contributed': 'Total aportado', 'nominal': 'Saldo nominal estimado',
+             'real': 'Saldo em reais de hoje', 'growth': 'Rendimento estimado'},
+        ),
     }
     selected = request.form.get('calculator') if request.method == 'POST' else request.args.get('scenario')
     if selected not in calculators:
@@ -2432,7 +2479,7 @@ def planning():
     result = None
     if request.method == 'POST':
         try:
-            result = calculate(**{field: parse_number(value) for field, value in values.items()})
+            result = calculate(**{field: parse_number(value, signed=field == 'monthly_return') for field, value in values.items()})
         except ValueError as exc:
             flash(str(exc), 'error')
     return render_template(
@@ -2615,6 +2662,7 @@ def export_monthly_csv():
             expense['amount'],
         ])
 
+    rows.extend([[], ['Caixa vinculado a contas'], *data['cash_flow']])
     return csv_response(f'infinance-relatorio-{month}.csv', rows)
 
 
@@ -2660,6 +2708,7 @@ def export_monthly_xlsx():
             ('Resumo', summary_rows),
             ('Entradas', income_rows),
             ('Despesas', expense_rows),
+            ('Caixa', [['Indicador', 'Valor'], *data['cash_flow']]),
         ],
     )
     return response or redirect(url_for('monthly_report', month=month))
@@ -2743,6 +2792,8 @@ def monthly_text_lines(month: str, report_data: dict[str, Any], company: sqlite3
     else:
         lines.append('Sem despesas no período.')
 
+    lines.extend(['', 'CAIXA VINCULADO A CONTAS:'])
+    lines.extend(f'{label}: {format_brl_plain(value)}' for label, value in report_data['cash_flow'])
     return lines
 
 
@@ -2825,6 +2876,81 @@ def bootstrap_database() -> None:
             with get_db():
                 init_db()
         _BOOTSTRAP_ONCE.set()
+
+
+def create_workspace(db, user_id, name, kind):
+    identifier = uuid4().hex
+    path = workspace_store.workspace_path(app.config['DATABASE'], identifier)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(descriptor)
+    try:
+        with closing(connect_db(path, existing=True)) as workspace_db, workspace_db:
+            init_db(workspace_db, primary=False)
+            workspace_db.execute('UPDATE company_settings SET company_name = ? WHERE id = 1', (name,))
+        with db:
+            db.execute(
+                'INSERT INTO workspaces (id, name, kind, owner_id) VALUES (?, ?, ?, ?)',
+                (identifier, name, kind, user_id),
+            )
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return identifier
+
+
+def open_finance_db(workspace_id):
+    path = workspace_store.workspace_path(app.config['DATABASE'], workspace_id)
+    try:
+        return closing(connect_db(path, existing=True))
+    except sqlite3.OperationalError:
+        abort(503, description='A base deste espaço está indisponível.')
+
+
+def account_balances(db, cutoff, *, workspace_id=None):
+    workspace = g.get('active_workspace')
+    if workspace_id is None and workspace:
+        workspace_id = workspace['id']
+    rows = [dict(row) for row in cash.balances(db, cutoff)]
+    if workspace_id is not None:
+        adjustments = workspace_store.transfer_adjustments(get_primary_db(), workspace_id, cutoff)
+        for row in rows:
+            row['balance_cents'] += adjustments.get(row['id'], 0)
+    return rows
+
+
+@app.url_value_preprocessor
+def read_workspace_from_url(endpoint, values):
+    if endpoint in WORKSPACE_ENDPOINTS and values:
+        workspace_id = values.pop('workspace_id', None)
+        if workspace_id and not re.fullmatch(r'[0-9a-f]{32}', workspace_id):
+            abort(404)
+        g.requested_workspace = workspace_id
+
+
+@app.url_defaults
+def add_workspace_to_links(endpoint, values):
+    if endpoint in WORKSPACE_ENDPOINTS and g.get('active_workspace'):
+        values.setdefault('workspace_id', g.active_workspace['id'])
+
+
+workspace_store.register_routes(app, get_primary_db, get_current_user, create_workspace, open_finance_db, account_balances)
+app.add_template_filter(reais, 'reais')
+cash.register_routes(app, get_db, EXPENSE_CATEGORIES, parse_month_or_default, month_to_date_range, account_balances)
+commitment_store.register_routes(app, get_db, EXPENSE_CATEGORIES, cash.accounts, account_balances)
+cards.register_routes(app, get_db, EXPENSE_CATEGORIES, parse_month_or_default, month_to_date_range, cash.accounts)
+statement_import.register_routes(app, get_db, cash.accounts)
+assets.register_routes(app, get_db, account_balances)
+agreements.register_routes(app, get_db, parse_month_or_default, month_to_date_range)
+for financial_rule in list(app.url_map.iter_rules()):
+    if financial_rule.endpoint not in UNSCOPED_ENDPOINTS:
+        WORKSPACE_ENDPOINTS.add(financial_rule.endpoint)
+        app.add_url_rule(
+            '/w/<workspace_id>' + financial_rule.rule,
+            endpoint=financial_rule.endpoint,
+            view_func=app.view_functions[financial_rule.endpoint],
+            methods=financial_rule.methods,
+        )
 
 
 bootstrap_database()

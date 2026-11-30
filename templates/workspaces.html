@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Espaços financeiros · INFinance{% endblock %}
+{% block content %}
+<div class="grid lg:grid-cols-2 gap-6">
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
+    <h1 class="if-form-title">Espaços financeiros</h1>
+    <p class="if-form-subtitle">Organize suas finanças por titular. Cada espaço tem seus próprios lançamentos e relatórios.</p>
+    <a class="if-btn if-btn-secondary mb-4" href="{{ url_for('workspace_transfers') }}">Saldos consolidados e transferências entre espaços</a>
+    <ul class="space-y-3">
+      <li class="rounded-xl bg-slate-950 p-4">
+        <a class="text-emerald-300 underline" href="{{ url_for('dashboard') }}">Área compartilhada</a>
+        <p class="text-sm text-slate-400 mt-1">Base original da instalação, acessível às contas aprovadas conforme o perfil.</p>
+      </li>
+      {% for space in spaces %}
+      <li class="rounded-xl bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <a class="text-emerald-300 underline" href="{{ url_for('dashboard', workspace_id=space.id) }}">{{ space.name }}</a>
+          <p class="text-sm text-slate-400">{{ kinds[space.kind] }}</p>
+        </div>
+        {% if space.owner_id == current_user.id %}
+        <a class="if-btn if-btn-sm if-btn-secondary" href="{{ url_for('workspace_members', workspace_id=space.id) }}">Acessos</a>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Criar espaço</h2>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div>
+        <label class="block text-sm mb-2" for="space-name">Nome do espaço</label>
+        <input id="space-name" name="name" maxlength="80" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+      </div>
+      <div>
+        <label class="block text-sm mb-2" for="space-kind">Titularidade</label>
+        <select id="space-kind" name="kind" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+          {% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="if-btn if-btn-primary">Criar espaço</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

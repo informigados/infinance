@@ -1,0 +1,11 @@
+{% macro account_select(name, label, accounts, selected=none, optional=false) -%}
+<div>
+  <label for="{{ name }}" class="block text-sm mb-2">{{ label }}</label>
+  <select id="{{ name }}" name="{{ name }}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3" {{ '' if optional else 'required' }}>
+    <option value="">{{ 'Sem vínculo com conta' if optional else 'Selecione' }}</option>
+    {% for account in accounts %}
+    <option value="{{ account.id }}" {{ 'selected' if account.id == selected else '' }}>{{ account.name }}</option>
+    {% endfor %}
+  </select>
+</div>
+{%- endmacro %}

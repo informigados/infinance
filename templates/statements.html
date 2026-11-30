@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% from 'cash_fields.html' import account_select %}
+{% block title %}Conciliação · INFinance{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section>
+    <a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Voltar às contas</a>
+    <h1 class="if-form-title mt-3">Conciliação bancária</h1>
+    <p class="if-form-subtitle">Importe extratos CSV ou OFX para conferir lançamentos de mesma conta, data e valor. A importação não altera o saldo.</p>
+  </section>
+  {% if can_write and accounts %}
+  <section class="max-w-3xl rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Importar extrato</h2>
+    <p class="if-form-subtitle">Use CSV em UTF-8. A referência deve identificar cada linha de modo estável no banco. Use valores positivos para créditos e negativos para débitos.</p>
+    <form method="post" enctype="multipart/form-data" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      {{ account_select('cash_account_id', 'Conta do extrato', accounts) }}
+      <div><label for="statement-format" class="block text-sm mb-2">Formato</label>
+        <select id="statement-format" name="format" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+          <option value="csv">CSV</option><option value="ofx">OFX bancário em BRL</option>
+        </select></div>
+      <div><label for="statement-file" class="block text-sm mb-2">Arquivo do extrato</label>
+        <input id="statement-file" name="csv" type="file" accept=".csv,.ofx,text/csv" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2"></div>
+      <div><label for="statement-delimiter" class="block text-sm mb-2">Separador</label>
+        <select id="statement-delimiter" name="delimiter" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+          <option value=";">Ponto e vírgula</option><option value=",">Vírgula</option><option value="tab">Tabulação</option>
+        </select></div>
+      <fieldset class="grid sm:grid-cols-2 gap-4">
+        <legend class="block text-sm mb-2">Cabeçalhos do CSV</legend>
+        {% for key, default in [('reference', 'Referência'), ('date', 'Data'), ('description', 'Descrição'), ('amount', 'Valor')] %}
+        <div><label for="{{ key }}-column" class="block text-sm mb-2">{{ default }}</label>
+          <input id="{{ key }}-column" name="{{ key }}_column" value="{{ default }}" maxlength="120" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        {% endfor %}
+      </fieldset>
+      <button type="submit" class="if-btn if-btn-primary">Conferir linhas</button>
+    </form>
+  </section>
+  {% elif can_write %}
+  <p>Cadastre uma conta antes de importar um extrato.</p>
+  {% endif %}
+  <section>
+    <h2 class="if-form-title">Lotes de extratos</h2>
+    <ul class="space-y-3 mt-4">
+      {% for batch in batches %}
+      <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+        <a class="text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">{{ batch.account }} · Lote {{ batch.id }}</a>
+        <span class="ml-2 text-sm text-slate-400">{{ {'preview': 'Em conferência', 'confirmed': 'Importado', 'reversed': 'Retirado'}[batch.state] }}</span>
+      </li>
+      {% else %}<li class="text-slate-400">Nenhum extrato importado.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

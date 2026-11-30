@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% from 'account_fields.html' import field %}
+{% block title %}Contratos · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <h1 class="if-form-title">Propostas e contratos</h1>
+  <form method="get" class="flex flex-wrap items-end gap-3">
+    <div><label for="contract-month" class="block text-sm mb-2">Mês</label>
+      <input id="contract-month" name="month" type="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
+    <button type="submit" class="if-btn if-btn-secondary">Consultar</button>
+  </form>
+  <dl class="grid sm:grid-cols-2 gap-4">
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <dt>Contratado com vencimento no mês</dt><dd class="text-xl font-semibold">{{ booked|reais|currency }}</dd>
+    </div>
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <dt>Recebido no mês</dt><dd class="text-xl font-semibold">{{ received|reais|currency }}</dd>
+    </div>
+  </dl>
+  <ul class="space-y-3">
+    {% for item in entries %}
+    <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <a class="text-emerald-300 underline" href="{{ url_for('contract_detail', contract_id=item.id) }}">{{ item.name }}</a>
+      <p class="text-sm text-slate-400">{{ item.client_name }} · {{ {'proposal': 'Proposta', 'active': 'Ativado', 'ended': 'Encerrado'}[item.state] }}</p>
+    </li>
+    {% else %}<li class="text-slate-400">Nenhuma proposta registrada.</li>{% endfor %}
+  </ul>
+  {% if can_write %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Nova proposta</h2>
+    <p class="if-form-subtitle">Os recebíveis entram na projeção somente após a ativação.</p>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="request_id" value="{{ request_id }}">
+      {{ field('name', 'Nome da proposta', maxlength=80) }}
+      {{ field('client', 'Nome do cliente', maxlength=100) }}
+      <div><label for="scope" class="block text-sm mb-2">Escopo (opcional)</label>
+        <textarea id="scope" name="scope" maxlength="500" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></textarea></div>
+      {{ field('due_on', 'Primeiro vencimento', 'date', value=today) }}
+      <div><label for="price" class="block text-sm mb-2">Valor mensal ou avulso em reais</label>
+        <input id="price" name="price" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div><label for="months" class="block text-sm mb-2">Quantidade de meses (1 para avulso)</label>
+        <input id="months" name="months" type="number" min="1" max="36" value="1" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <button type="submit" class="if-btn if-btn-primary">Salvar proposta</button>
+    </form>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

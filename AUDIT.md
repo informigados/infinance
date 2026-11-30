@@ -1,5 +1,29 @@
 # Auditoria do INFinance
 
+## Evolução financeira de 30/11/2026
+
+Comparação com a revisão `933130e`, que já incluía contas com aprovação, recuperação local e permissões globais. As contas e os lançamentos antigos ficam na área compartilhada. Os novos espaços têm arquivos SQLite independentes e a base principal registra a titularidade, os acessos e as transferências entre espaços.
+
+| Roadmap | Entregue nesta revisão | Cobertura pendente |
+| --- | --- | --- |
+| §3 e §4 · Integridade e isolamento | Migração v4 com backup verificado e rollback em caso de erro, autorização por espaço na URL, centavos para entradas e despesas, alíquota estimada por lançamento | Trilha completa de alterações, centros de custo, projetos, fornecedores e importação assistida de registros antigos para espaços |
+| §4 e §5 · Contas, cartões e caixa | Saldos BRL, transferências documentadas e estornáveis, cartão com fechamento, parcelas e baixa, contas a pagar e receber, liquidações parciais, projeção em 13 semanas e 12 meses | Calendário com lembretes, automação contínua de recorrências, conciliação entre espaços e indicadores de caixa livre e comprometido |
+| §5 · Orçamento e conciliação | Limites por categoria, pagamentos operacionais e extratos CSV e OFX bancário em BRL com prévia, deduplicação e retirada de lote. A associação usa conta, data e valor sem alterar o saldo | Correções OFX feitas pelo banco, reconciliação por múltiplas datas ou valores parciais e análise de sazonalidade |
+| §6 · Recuperação e dívidas | Registro de credor, principal, CET informado, garantias em texto e cotação de quitação separada do cronograma. Compromissos discriminam amortização e encargos. Simulador de antecipação com impacto na reserva | Comprovantes, importação de cronogramas, renegociação, avalanche, bola de neve e planos de crise persistidos |
+| §7 · Gestão comercial | Propostas avulsas ou mensais, ativação gera recebíveis, encerramento cancela vencimentos futuros sem baixa, e o painel de contratos compara contratado e recebido no mês | Reajustes, renovação, vínculo com cadastro de clientes, conversão, concentração e rentabilidade por cliente |
+| §8 · Fiscal | Estimativa decimal para o recorte de 2026, com referências no formulário. Bloqueio fora da competência e do limite do modelo. Testes do limiar do Fator R | Regras por vigência além do recorte, dados de início de atividade, segregação, retenções, controle de DAS, pró-labore, distribuição de lucros e integração oficial de NFS-e |
+| §9 · Patrimônio e metas | Metas vinculadas a reservas, avaliações datadas de ativos e passivos e simulação com aportes, inflação e retorno negativo | Carteiras com aportes e resgates reais, custos, liquidez, tributos e metas encadeadas |
+| §10 e §11 · Alertas, UX e relatórios | Destaque de orçamento excedido, vencidos e projeção negativa. Relatórios e exportações anteriores respeitam o espaço. Telas testadas entre 320 e 1440 px | Motor de alertas com histórico e plano de ação, busca global, temas, novas exportações financeiras e auditoria WCAG completa |
+| §12 · Distribuição, backup e segurança | Proteção pelo lado servidor e backup antes da migração. A documentação orienta copiar e restaurar o conjunto de bases | Backup criptografado, auditoria ampliada e execução dos instaladores nativos Linux e macOS |
+
+O resultado operacional das exportações anteriores continua baseado nas entradas e despesas originais. O relatório mensal e suas exportações também trazem um quadro do caixa vinculado a contas, com liquidações de compromissos, faturas e principal separado. A compra do cartão gera compromissos e só movimenta a conta ao pagar a fatura. Os extratos ficam como evidência de conciliação. O relatório consolidado soma os saldos dos espaços do mesmo titular. Uma transferência troca o saldo entre duas contas ou espaços e não entra na receita.
+
+Fontes da simulação gerencial de 2026. [Lei Complementar nº 123/2006](https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm), [Resolução CGSN nº 140/2018](https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=92278) e [Portaria CGSN nº 54/2025](https://pesquisa.in.gov.br/imprensa/servlet/INPDFViewer?captchafield=firstAccess&data=19%2F11%2F2025&jornal=515&pagina=81).
+
+Os 74 testes passaram. A suíte cobre isolamento, revogação de acesso, arredondamento e rollback da migração, alíquota histórica, parcelas de cartão, idempotência, extratos, recuperação de dívida, patrimônio e ciclo de contratos. No Chromium, criei espaços, conta, meta, proposta e dívida em bases fictícias. Conferi as telas novas em 320, 760 e 1440 px, sem rolagem horizontal. O modo desktop abriu pela fonte em base temporária no Windows.
+
+## Histórico da auditoria anterior
+
 Revisão de 30/11/2026, baseada no commit `c19deb2` de `origin/main`. O checkout partiu de `8076133` e recebeu `3133530` e `c19deb2` por fast-forward. As correções estão na branch `atualizacao/auditoria-desktop`.
 
 ## Ambiente e arquitetura

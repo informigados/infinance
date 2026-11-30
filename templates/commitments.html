@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block title %}Compromissos · INFinance{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section>
+    <h1 class="if-form-title">Compromissos</h1>
+    <p class="if-form-subtitle">Acompanhe vencimentos, parcelas mensais e liquidações parciais registrados no espaço.</p>
+    <a class="text-emerald-300 underline" href="{{ url_for('commitments', status='all' if not show_all else 'open', period=period) }}">
+      {{ 'Mostrar só em aberto' if show_all else 'Incluir compromissos liquidados' }}
+    </a>
+    <ul class="grid md:grid-cols-2 gap-3 mt-4">
+      {% for item in items %}
+      <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+        <a class="text-emerald-300 font-semibold underline" href="{{ url_for('commitment_detail', commitment_id=item.id) }}">{{ item.label }}</a>
+        <p class="text-sm text-slate-400">{{ kinds[item.kind] }} · {{ natures[item.nature] }} · Vence em {{ item.due_on }}
+          {% if item.installments > 1 %} · {{ item.installment }}/{{ item.installments }}{% endif %}
+        </p>
+        <p class="{{ 'text-rose-300' if item.remaining_cents and item.due_on < today else 'text-slate-200' }}">
+          {{ 'Compromisso cancelado' if item.voided_on or item.canceled_on else (item.remaining_cents|reais|currency ~ ' em aberto') }}
+        </p>
+      </li>
+      {% else %}<li class="text-slate-400">Nenhum compromisso neste recorte.</li>{% endfor %}
+    </ul>
+  </section>
+  {% if can_write %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Novo compromisso</h2>
+    <form method="post" class="if-form space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="request_id" value="{{ request_id }}">
+      <div><label for="commitment-label" class="block text-sm mb-2">Descrição</label>
+        <input id="commitment-label" name="label" maxlength="120" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div><label for="commitment-kind" class="block text-sm mb-2">Tipo</label>
+          <select id="commitment-kind" name="kind" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+            {% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          </select></div>
+        <div><label for="commitment-nature" class="block text-sm mb-2">Natureza</label>
+          <select id="commitment-nature" name="nature" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+            {% for key, label in natures.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          </select></div>
+        <div><label for="commitment-category" class="block text-sm mb-2">Categoria</label>
+          <select id="commitment-category" name="category" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+            {% for key, label in categories.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          </select></div>
+        <div><label for="commitment-competence" class="block text-sm mb-2">Primeira competência</label>
+          <input id="commitment-competence" name="competence" type="date" value="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="commitment-due" class="block text-sm mb-2">Primeiro vencimento</label>
+          <input id="commitment-due" name="due_on" type="date" value="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="commitment-amount" class="block text-sm mb-2">Valor por vencimento em reais</label>
+          <input id="commitment-amount" name="amount" type="number" step="0.01" min="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="commitment-count" class="block text-sm mb-2">Quantidade de vencimentos mensais</label>
+          <input id="commitment-count" name="installments" type="number" value="1" min="1" max="36" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      </div>
+      <button type="submit" class="if-btn if-btn-primary">Registrar compromisso</button>
+    </form>
+  </section>
+  {% endif %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="if-form-title">Projeção de caixa</h2>
+    <p class="if-form-subtitle">Saldo registrado hoje de {{ opening|currency }} mais os valores em aberto. Vencidos entram no primeiro período. A projeção depende dos registros informados.</p>
+    <nav class="flex flex-wrap gap-3 my-3" aria-label="Período da projeção">
+      <a class="if-btn if-btn-secondary" href="{{ url_for('commitments', period='weeks', status='all' if show_all else 'open') }}" {% if period == 'weeks' %}aria-current="page"{% endif %}>13 semanas</a>
+      <a class="if-btn if-btn-secondary" href="{{ url_for('commitments', period='months', status='all' if show_all else 'open') }}" {% if period == 'months' %}aria-current="page"{% endif %}>12 meses</a>
+    </nav>
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabela da projeção de caixa">
+      <table class="min-w-[440px] w-full text-left text-sm">
+        <thead><tr><th>Período</th><th>Fluxo previsto</th><th>Saldo projetado</th></tr></thead>
+        <tbody>{% for label, net, balance in projection %}
+          <tr class="border-t border-slate-800"><th scope="row" class="py-2">{{ label }}</th>
+            <td>{{ net|currency }}</td><td class="{{ 'text-rose-300' if balance < 0 else '' }}">{{ balance|currency }}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

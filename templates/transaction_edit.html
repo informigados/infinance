@@ -1,4 +1,5 @@
 ﻿{% extends 'base.html' %}
+{% from 'cash_fields.html' import account_select %}
 {% block title %}Editar Entrada · INFinance{% endblock %}
 {% block content %}
 <section class="w-full rounded-3xl bg-slate-900 border border-slate-800 p-6">
@@ -28,7 +29,7 @@
     <div class="grid md:grid-cols-3 gap-4">
       <div>
         <label class="block text-sm text-slate-300 mb-2">Valor</label>
-        <input type="number" step="0.01" min="0.01" name="amount" value="{{ transaction.amount }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
+        <input type="number" step="0.01" min="0.01" name="amount" value="{{ transaction.amount_cents|reais }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
       </div>
       <div>
         <label class="block text-sm text-slate-300 mb-2">Data</label>
@@ -55,7 +56,7 @@
     <div class="grid md:grid-cols-2 gap-4">
       <div>
         <label class="block text-sm text-slate-300 mb-2">Imposto PF estimado</label>
-        <input type="number" step="0.01" min="0" name="expected_pf_tax" value="{{ transaction.expected_pf_tax }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none">
+        <input type="number" step="0.01" min="0" name="expected_pf_tax" value="{{ transaction.expected_pf_tax_cents|reais }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none">
       </div>
       <div>
         <label class="block text-sm text-slate-300 mb-2">Status</label>
@@ -73,6 +74,7 @@
     </div>
 
     <div class="if-actions">
+      {% if cash_accounts %}{{ account_select('cash_account_id', 'Conta do recebimento', cash_accounts, transaction.cash_account_id, optional=true) }}{% endif %}
       <button type="submit" class="if-btn if-btn-primary if-btn-block">Salvar alterações</button>
       <a href="{{ url_for('transactions') }}" class="if-btn if-btn-secondary if-btn-block">Voltar</a>
     </div>

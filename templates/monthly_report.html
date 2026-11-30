@@ -48,6 +48,18 @@
     </div>
   </section>
 
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
+    <h2 class="text-xl font-semibold">Caixa vinculado a contas</h2>
+    <p class="text-sm text-slate-400 mt-2">Inclui liquidações de compromissos e de faturas. Transferências e saldos iniciais ficam fora deste quadro.</p>
+    <dl class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
+      {% for label, value in cash_flow %}
+      <div class="rounded-xl bg-slate-950 p-4">
+        <dt class="text-sm text-slate-400">{{ label }}</dt><dd class="text-lg font-semibold">{{ value|currency }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </section>
+
   <section class="grid lg:grid-cols-2 gap-6">
     <div class="min-w-0 rounded-3xl bg-slate-900 border border-slate-800 p-5">
       <h2 class="text-xl font-semibold">Entradas recebidas no mês</h2>

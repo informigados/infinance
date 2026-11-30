@@ -1,4 +1,5 @@
 ﻿{% extends 'base.html' %}
+{% from 'cash_fields.html' import account_select %}
 {% block title %}Editar Despesa · INFinance{% endblock %}
 {% block content %}
 <section class="w-full rounded-3xl bg-slate-900 border border-slate-800 p-6">
@@ -21,7 +22,7 @@
     <div class="grid md:grid-cols-2 gap-4">
       <div>
         <label class="block text-sm text-slate-300 mb-2">Valor</label>
-        <input type="number" step="0.01" min="0.01" name="amount" value="{{ expense.amount }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
+        <input type="number" step="0.01" min="0.01" name="amount" value="{{ expense.amount_cents|reais }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
       </div>
       <div>
         <label class="block text-sm text-slate-300 mb-2">Data</label>
@@ -39,6 +40,7 @@
       <textarea name="notes" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none min-h-28">{{ expense.notes or '' }}</textarea>
     </div>
     <div class="if-actions">
+      {% if cash_accounts %}{{ account_select('cash_account_id', 'Conta do pagamento', cash_accounts, expense.cash_account_id, optional=true) }}{% endif %}
       <button type="submit" class="if-btn if-btn-primary if-btn-block">Salvar alterações</button>
       <a href="{{ url_for('expenses') }}" class="if-btn if-btn-secondary if-btn-block">Voltar</a>
     </div>

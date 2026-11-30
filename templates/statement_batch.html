@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Lote de extrato · INFinance{% endblock %}
+{% block content %}
+<section class="space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('bank_statements') }}">Voltar aos extratos</a>
+  <h1 class="if-form-title">Extrato de {{ batch.account }}</h1>
+  {% if batch.state == 'preview' %}
+  <p class="if-form-subtitle">Confira as datas, os valores e as referências antes de importar.</p>
+  {% elif batch.state == 'reversed' %}
+  <p class="if-form-subtitle">Este lote foi retirado da conciliação.</p>
+  {% endif %}
+  <ul class="space-y-3">
+    {% for row in (entries if batch.state == 'confirmed' else preview) %}
+    <li class="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <strong>{{ row.date_posted }} · {{ row.amount_cents|reais|currency }}</strong>
+        <p class="text-sm text-slate-300">{{ row.description }} · {{ row.bank_reference }}</p>
+        {% if batch.state == 'preview' and row.duplicate %}<p class="text-sm text-amber-200">Referência já importada</p>{% endif %}
+      </div>
+      {% if batch.state == 'confirmed' %}
+      <a class="if-btn if-btn-sm if-btn-secondary" href="{{ url_for('reconcile_statement', batch_id=batch.id, entry_id=row.id) }}">{{ 'Revisar associação' if row.matched_movement else 'Conciliar' }}</a>
+      {% endif %}
+    </li>
+    {% else %}<li class="text-slate-400">Este lote não adicionou novas linhas.</li>{% endfor %}
+  </ul>
+  {% if can_write and batch.state != 'reversed' %}
+  <div class="flex flex-wrap gap-3">
+    {% if batch.state == 'preview' %}
+    <form method="post">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="confirm">
+      <button type="submit" class="if-btn if-btn-primary">Confirmar importação</button>
+    </form>
+    {% endif %}
+    <form method="post" data-confirm="Retirar este lote e suas associações da conciliação?">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reverse">
+      <button type="submit" class="if-btn if-btn-secondary">Retirar lote</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
