@@ -57,10 +57,24 @@ jobs:
       - name: Run application tests
         shell: bash
         run: python -m unittest discover -s tests -q
+      - name: Install Qt system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils libegl1 libgl1 libopengl0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libx11-xcb1 xvfb xauth
+      - name: Generate platform icons
+        shell: bash
+        run: |
+          if ! python scripts/build_icons.py > desktop-icons.log 2>&1; then
+            cat desktop-icons.log
+            message="$(tail -n 1 desktop-icons.log)"
+            message="${message//%/%25}"
+            printf '::error::A geração de ícone falhou. %s\n' "$message"
+            exit 1
+          fi
       - name: Package desktop executable
         shell: bash
         run: |
-          python scripts/build_icons.py
           if ! python -m PyInstaller --noconfirm infinance.spec > desktop-build.log 2>&1; then
             tail -n 60 desktop-build.log
             message="$(grep -E 'Error:|ERROR:|Fatal error|not found' desktop-build.log | tail -n 1 || true)"
@@ -93,8 +107,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           bash scripts/build_deb.sh
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth ./dist/installer/*.deb
+          sudo apt-get install -y ./dist/installer/*.deb
           INFINANCE_DATA_DIR="$(mktemp -d)" xvfb-run -a /opt/infinance/INFinance --smoke-test
       - name: macOS
         if: runner.os == 'macOS'
