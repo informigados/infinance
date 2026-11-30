@@ -67,6 +67,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - **Dashboard executivo** com totais, margens e indicadores.
 - **Relatório mensal consolidado** com insights automáticos.
 - **Simulador** de entrada fiscal.
+- **Planejamento** com simulações de recuperação financeira e preço de serviço.
 - **DAS/Fator R avançado** com cenários por anexos.
 - **Autenticação com RBAC básico** (`admin`, `operator`, `viewer`) e gestão de usuários.
 - Gestão de usuários com criação, renomeação, redefinição de senha e exclusão segura (usuário padrão protegido).
@@ -106,21 +107,27 @@ Para processo de reporte de vulnerabilidades, veja [SECURITY.md](SECURITY.md).
 <a id="requisitos"></a>
 ## 📦 Requisitos
 
-- Python 3.x
+- Python 3.13 recomendado
 - Pip atualizado
-- Node.js 20+ (para build do CSS Tailwind)
+- Node.js 24 (para build do CSS Tailwind)
 - Windows (script `.bat`) ou ambiente compatível para execução manual
 
 Dependências Python:
 
 - Flask==3.1.3
 - openpyxl==3.1.5
+- Pillow==13.0.0
 - reportlab==4.4.10
+- Waitress==3.0.2 e Werkzeug==3.1.9
 
 <a id="como-executar"></a>
 ## 🚀 Como executar
 
-### 1) Windows (recomendado)
+### 1) Aplicativo desktop no Windows
+
+Execute `dist\installer\INFinance-Setup.exe`. O instalador cria uma entrada no menu Iniciar e oferece um atalho na área de trabalho. O aplicativo tem janela própria, com os controles nativos de minimizar, maximizar e fechar. A versão local de revisão não tem assinatura Authenticode.
+
+### 2) Executar pelo navegador no Windows
 
 ```bat
 infinance.bat
@@ -134,12 +141,9 @@ O script:
 - carrega/gera chave local;
 - inicia a aplicação e abre no navegador.
 
-Credenciais iniciais (quando não informadas por variável de ambiente):
+Na primeira execução, o INFinance cria uma senha aleatória de uso temporário. A janela desktop permite copiá-la no aviso de primeiro acesso. Na versão web, a tela de login aponta para o arquivo local `.infinance-setup`. Entre com o usuário indicado no arquivo, escolha uma nova senha e entre novamente. O arquivo é removido ao concluir a troca.
 
-- Usuário: `admin`
-- Senha: `Admin@123` (troca recomendada no primeiro acesso)
-
-### 2) Execução manual (PowerShell)
+### 3) Execução manual (PowerShell)
 
 ```powershell
 python -m venv .venv
@@ -157,16 +161,16 @@ Aplicação padrão: `http://127.0.0.1:5000`
 | --- | --- | --- |
 | `INFINANCE_HOST` | Host de bind do servidor Flask | `127.0.0.1` |
 | `INFINANCE_PORT` | Porta de execução | `5000` |
-| `INFINANCE_DEBUG` | Ativa debug em localhost | `0` / `1` |
-| `INFINANCE_ALLOW_REMOTE` | Permite bind externo (somente se necessário) | `0` / `1` |
+| `INFINANCE_ALLOW_REMOTE` | Permite bind externo com proxy reverso HTTPS e cookie Secure | `0` / `1` |
 | `INFINANCE_WAITRESS_THREADS` | Número de threads do Waitress no modo produção | `8` |
 | `INFINANCE_ADMIN_USER` | Usuário admin inicial no bootstrap | `admin` |
-| `INFINANCE_ADMIN_PASSWORD` | Senha admin inicial no bootstrap | `SenhaForte123!` |
+| `INFINANCE_ADMIN_PASSWORD` | Senha exclusiva para bootstrap automatizado, com ao menos 12 caracteres | Defina via gerenciador de segredos |
 | `INFINANCE_SECRET_KEY` | Chave secreta da sessão (prioridade máxima) | `chave_forte` |
 | `SECRET_KEY` | Alternativa para chave secreta | `chave_forte` |
 | `INFINANCE_SESSION_COOKIE_SECURE` | Força cookie secure (`true`/`false`) | `true` |
 | `INFINANCE_NO_BROWSER` | Evita abrir navegador no `.bat` | `1` |
-| `INFINANCE_DATA_DIR` | Diretório de dados no executável (DB/chave) | `C:\Dados\INFinance` |
+| `INFINANCE_DATA_DIR` | Diretório de dados para execução por código-fonte, desktop ou teste | `C:\Dados\INFinance` |
+| `INFINANCE_DEMO` | Inclui exemplos somente na criação de uma base nova | `1` |
 
 Se nenhuma chave for informada, o sistema usa `.infinance.secret` como fallback persistente.
 
@@ -224,31 +228,40 @@ O sistema exporta com filtro mensal (`?month=YYYY-MM`) nas rotas de export:
 <a id="build-de-executavel-e-instalador"></a>
 ## 🖥️ Build de executável e instalador
 
-### 1) Gerar executável com PyInstaller
+### Windows x64
 
 ```powershell
-& "C:\Program Files\nodejs\npm.cmd" ci
-& "C:\Program Files\nodejs\npm.cmd" run build:css
-python -m pip install -r requirements.txt -r requirements-build.txt
 powershell -ExecutionPolicy Bypass -File .\scripts\build_executable.ps1 -Clean
-```
-
-Saída esperada:
-
-- `dist\INFinance\INFinance.exe`
-- dados locais do app (DB/chave): `%LOCALAPPDATA%\INFinance`
-
-### 2) Gerar instalador com Inno Setup
-
-Pré-requisito: Inno Setup 6 instalado (`ISCC.exe`).
-
-```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\build_installer.ps1
 ```
 
 Saída esperada:
 
-- `dist\installer\INFinance-Setup.exe`
+- `dist\INFinance\INFinance.exe`
+- `dist\installer\INFinance-Setup.exe`, com Inno Setup 6 disponível
+
+### Linux e macOS
+
+A matriz [Instaladores desktop](.github/workflows/desktop.yml) prepara builds nativos para Windows x64, Linux Ubuntu 24.04 AMD64 e macOS 14+ (Intel e Apple Silicon). O Linux usa um pacote `.deb`; no macOS, o `.dmg` permite arrastar o aplicativo para Aplicativos. A matriz salva os pacotes e o SHA-256 como artefatos de CI.
+
+### Dados, atualização e reversão
+
+| Execução | Diretório padrão |
+| --- | --- |
+| Windows instalado | `%LOCALAPPDATA%\INFinance` |
+| Linux instalado | `${XDG_DATA_HOME:-~/.local/share}/infinance` |
+| macOS instalado | `~/Library/Application Support/INFinance` |
+| Código-fonte | Raiz do projeto |
+
+Se você usava o código-fonte e quer manter os dados na versão instalada, encerre o sistema e faça uma cópia verificada de `infinance.db` para o diretório da instalação antes de abri-la. Preserve também o arquivo `.infinance.secret` em local privado.
+
+```powershell
+python scripts/backup_database.py "C:\origem\infinance.db" "C:\destino\infinance.db"
+```
+
+O destino precisa ser novo e seu diretório precisa existir. Antes da primeira migração da versão 1.1, o sistema gera automaticamente um arquivo `infinance-pre-v1-*.db` e verifica a integridade. Para reverter, feche o sistema, preserve o diretório atual inteiro em outro local e copie o backup verificado para `infinance.db` em um diretório de dados novo. Aponte a versão anterior para esse diretório ou recoloque-o no caminho que ela espera. O backup pré-migração contém o estado daquela data. Guarde também a base atual para recuperar lançamentos posteriores à migração.
+
+Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [CHANGELOG.md](CHANGELOG.md).
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions

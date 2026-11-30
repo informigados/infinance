@@ -1,0 +1,48 @@
+# Auditoria do INFinance
+
+Revisão de 30/11/2026, baseada no commit `c19deb2` de `origin/main`. O checkout partiu de `8076133` e recebeu `3133530` e `c19deb2` por fast-forward. As correções estão na branch `atualizacao/auditoria-desktop`.
+
+## Ambiente e arquitetura
+
+Windows 11 x64, Python 3.14 na auditoria inicial e Python 3.13 no ambiente limpo de build. Flask e Waitress, templates Jinja2, JavaScript e Tailwind compilado. O desktop usa PySide6/Qt WebEngine com um servidor HTTP local em porta dinâmica, origem restrita e perfil do navegador na memória. O SQLite tem usuários, clientes, serviços, entradas, despesas e configurações da empresa. Há FKs para cliente e serviço em entradas, índices para datas e referências, e WAL. O aplicativo usa HTML gerado no servidor e exportações em CSV, XLSX, TXT e PDF.
+
+## Requisitos e evidências
+
+| Roadmap | Estado | Código e evidência |
+| --- | --- | --- |
+| §3 Auditoria, isolamento e migração | Parcial | Baseline de 51 testes. Suíte atual de 56 testes em diretórios temporários. Migração v1 e restauração validadas com uma base fictícia legada. |
+| §3 e §12 Credenciais, RBAC, segredo e sessão | Parcial | `app.py` e `tests/test_update_regressions.py`. Senha de bootstrap aleatória quando não configurada, rotação obrigatória, invalidação de sessões, CSRF e limitação por IP em memória. Admin, operador e leitor têm permissões globais. O perfil leitor pode simular e exportar dados que consegue ler. |
+| §4 PF/PJ, contas, partidas, transferências e cartão | Ausente para isolamento e razão contábil | O canal PF/PJ indica por onde a entrada foi recebida. O esquema atual ainda não atribui dados a espaços ou titulares independentes. Contas, partidas, transferências, cartões, vencimentos e conciliação ainda precisam de modelagem. |
+| §4 Precisão, datas e auditoria | Parcial | Valores novos são validados e limitados a duas casas. Relatório agrega tributos depois do arredondamento por entrada. Lançamentos persistidos ainda usam SQLite `REAL`; falta migrar para centavos inteiros e preservar alíquotas históricas por lançamento. Também faltam trilha de alterações e idempotência de lançamentos. |
+| §5 Caixa, orçamento e indicadores | Parcial | Painel e relatório mensal excluem entradas pendentes e parciais do realizado e mantêm esses registros na listagem. O sistema ainda não tem valor liquidado parcial, orçamento, recorrência automática, previsão, contas e importação de extratos. |
+| §6 Recuperação financeira | Parcial | `/planning` compara orçamento mensal com e sem parcelas. O teste usa entradas fictícias e confere os dois resultados. Cadastro, calendário, amortização e renegociação ainda estão pendentes. |
+| §7 Gestão comercial | Parcial | Clientes, serviços e preço estimado por custo/hora, tributos e margem. Teste valida preço de R$ 1.000,00 e rejeita soma de tributos e margem de 100%. Contratos, propostas, reajustes e indicadores de margem por cliente estão ausentes. |
+| §8 Fiscal brasileiro | Parcial | Simulador sem apuração oficial. A fórmula de alíquota efetiva e o limiar de 28% para atividades elegíveis foram comparados com os arts. 21 e 26 da [Resolução CGSN 140/2018](https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=92278). Zero de folha é respeitado. Faltam regras com vigência, segregação, sublimites, início de atividade, retenções, apuração de pró-labore, distribuição de lucros e integrações oficiais. |
+| §9 Patrimônio, reservas e investimentos | Ausente | Sem contas patrimoniais, metas de reserva, carteira ou simulador de investimentos. |
+| §10 Inteligência explicável | Parcial | Relatório tem margem, categoria de despesa e pressão tributária com dados do mês. Alertas por espaço, severidade, histórico, ações e IA opcional ainda estão pendentes. |
+| §11 UX, acessibilidade e relatórios | Parcial | Menu móvel com foco, teclado e Escape, controle de rolagem dentro das tabelas, quatro formatos de exportação e proteção de campos de texto em planilhas. Temas, busca global, calendário, relatórios por espaço e avaliação completa WCAG permanecem pendentes. |
+| §12 Backup, distribuição e CI | Parcial | `core/database_backup.py`, `infinance.spec`, Inno Setup e matriz desktop. Restauração testada em SQLite fictício. Falta verificar interrupção durante a migração, criptografia opcional, atualização cruzada em instalações reais, execução da matriz em Linux/macOS e assinatura dos pacotes. |
+
+## Falhas observadas e correções
+
+- A instalação padrão tinha credencial compartilhada. Novas instalações geram senha exclusiva. A migração troca a credencial pública antiga quando corresponde ao administrador inicial, preservando seu ID. Sessões emitidas pela versão anterior expiram com a atualização.
+- Registros marcados como pendentes ou parciais entravam nos indicadores de recebimento. Agora o painel e o relatório mensal usam entradas com estado `recebido`. Como a base atual não guarda o montante já pago para estados parciais, a entrada parcial fica fora do realizado até conclusão.
+- Exportações de planilha podiam interpretar texto como fórmula. Os campos são protegidos em CSV e gravados como texto em XLSX. O PDF faz quebra de linha sem truncar os campos por quantidade fixa de caracteres. Os links permitem baixar novamente.
+- O relatório mensal alargava a página em 320 e 390 px. O layout passou a conter o excesso de largura em cada tabela. O menu móvel gerencia o foco, e as regiões de tabela do relatório podem receber foco para rolagem por teclado.
+- `npm audit` apontou quatro avisos em dependências transitivas da compilação CSS. O lockfile foi atualizado e o audit subsequente retornou zero. O ambiente anterior também continha versões desatualizadas de Pillow e Werkzeug. As duas dependências foram fixadas em versões corrigidas e `pip-audit` retornou zero no ambiente limpo de build. O Bandit inicial sinalizou quatro construções de consulta com fragmentos estáticos e valores fornecidos como parâmetros, sem resultado de alta gravidade.
+- A versão original ignorava `INFINANCE_DATA_DIR` ao executar pelo código-fonte. O override agora se aplica aos dois modos de execução, e a suíte cria seus próprios usuários e bases em diretórios temporários.
+
+## Verificação
+
+- `python -m unittest discover -s tests -q` e `python -m compileall -q app.py desktop.py core scripts`.
+- `npm ci`, `npm run build:css`, `npm audit` e `python -m pip_audit -r requirements.txt -r requirements-build.txt`.
+- Chromium Playwright em base fictícia. Treze rotas autenticadas com HTTP 200 em 320, 390, 768 e 1440 px, sem rolagem horizontal na página após o ajuste. Verificados foco e restauração de foco do menu por Escape, downloads CSV, XLSX, TXT, PDF, repetição de CSV e os dois formulários de planejamento.
+- PyInstaller e Inno Setup em Windows. Em instalação temporária, verifiquei o login na janela embutida, o atalho da área de trabalho e os controles de minimizar, maximizar e fechar. A desinstalação removeu o atalho e preservou o banco fictício.
+- O lançador `infinance.bat` respondeu com HTTP 200 na tela de login usando diretório temporário. Um PDF fictício de cinco páginas preservou todas as ocorrências de texto longo testadas dentro da largura disponível.
+
+## Continuação
+
+1. Modelar titularidade, espaços e contas, com autorização em consultas, formulários, exportações e backup. Migrar valores para centavos inteiros sem alterar os totais confirmados e cobrir cenários de transferência, estorno e cartão.
+2. Evoluir o motor fiscal com fontes oficiais por vigência e separar caixa, competência e apuração. Validar com os cenários de fronteira do roadmap antes de usar os resultados operacionalmente.
+3. Usar a nova base financeira para orçamento, recorrência, contas a pagar e receber, cartões e dívidas. Evoluir depois para contratos, patrimônio, reservas e investimentos.
+4. Executar a matriz desktop nativa, validar instalação e desinstalação por plataforma e preparar assinatura antes de distribuir uma versão pública.

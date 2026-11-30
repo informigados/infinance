@@ -1,59 +1,45 @@
 # -*- mode: python ; coding: utf-8 -*-
+import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from importlib.metadata import distributions
+from pathlib import Path
 
-block_cipher = None
-
-datas = [
-    ('templates', 'templates'),
-    ('static', 'static'),
-    ('LICENSE', '.'),
-]
-datas += collect_data_files('openpyxl')
-datas += collect_data_files('reportlab')
-
-hiddenimports = []
-hiddenimports += collect_submodules('openpyxl')
-hiddenimports += collect_submodules('reportlab')
-
+root = Path(SPECPATH)
+datas = [(str(root / name), '.') for name in ('LICENSE', 'THIRD-PARTY.md')]
+datas += [(str(root / name), name) for name in ('templates', 'static')]
+datas.append((str(root / 'installer' / 'licenses'), 'licenses'))
+for package in distributions():
+    if package.metadata['Name'].lower().startswith(('pyside6', 'shiboken6')):
+        for file in package.files or []:
+            if '.dist-info/licenses/' in file.as_posix():
+                datas.append((str(package.locate_file(file)), f'licenses/{file.parent}'))
 
 a = Analysis(
-    ['app.py'],
-    pathex=[],
-    binaries=[],
+    ['desktop.py'],
     datas=datas,
-    hiddenimports=hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
-    cipher=block_cipher,
-    noarchive=False,
+    excludes=['PySide6.QtWebEngineQuick'],
 )
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
-
+a.datas = [
+    entry for entry in a.datas
+    if not entry[0].endswith(('.debug.pak', '.debug.bin'))
+]
+pyz = PYZ(a.pure)
+icon = root / 'installer' / ('infinance.icns' if sys.platform == 'darwin' else 'infinance.ico')
 exe = EXE(
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
     name='INFinance',
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
     console=False,
+    icon=str(icon) if sys.platform == 'win32' else None,
+    upx=False,
 )
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name='INFinance',
-)
+coll = COLLECT(exe, a.binaries, a.datas, name='INFinance', upx=False)
+if sys.platform == 'darwin':
+    app = BUNDLE(
+        coll,
+        name='INFinance.app',
+        icon=str(icon),
+        bundle_identifier='br.com.informigados.infinance',
+    )

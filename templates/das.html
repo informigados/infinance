@@ -23,7 +23,7 @@
         <input type="number" step="0.01" min="0" name="rbt12" value="{{ input_data.rbt12 }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
       </div>
       <div>
-        <label class="block text-sm text-slate-300 mb-2">Folha + pró-labore (12 meses)</label>
+        <label class="block text-sm text-slate-300 mb-2">Folha elegível e encargos (12 meses)</label>
         <input type="number" step="0.01" min="0" name="payroll_12m" value="{{ input_data.payroll_12m }}" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
       </div>
 
@@ -52,7 +52,8 @@
       <button type="submit" class="if-btn if-btn-primary if-btn-block">Calcular DAS</button>
     </form>
 
-    <p class="text-xs text-slate-500 mt-4">Observação: simulação para apoio gerencial. Valide o fechamento com sua contabilidade.</p>
+    <p class="text-sm text-slate-400 mt-4">Simulação gerencial para uma faixa e um anexo. Substitua a projeção inicial da folha pelo total elegível dos 12 meses anteriores. Início de atividade, sublimites, retenções e segregação de receitas exigem apuração própria.</p>
+    <p class="text-sm text-slate-400 mt-2">Alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12. Consulte a <a href="https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=92278" target="_blank" rel="noopener noreferrer" class="underline text-emerald-300">Resolução CGSN nº 140/2018</a>, arts. 21 e 26.</p>
   </section>
 
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5">

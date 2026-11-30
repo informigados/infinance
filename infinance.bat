@@ -10,7 +10,6 @@ set "VENV_DIR=%PROJECT_DIR%\.venv"
 set "PYTHON_EXE=%VENV_DIR%\Scripts\python.exe"
 set "REQUIREMENTS_FILE=%PROJECT_DIR%\requirements.txt"
 set "REQ_STAMP_FILE=%VENV_DIR%\.requirements.stamp"
-set "SECRET_FILE=%PROJECT_DIR%\.infinance.secret"
 if not defined INFINANCE_BANNER_STYLE set "INFINANCE_BANNER_STYLE=neon"
 
 echo ================================================================
@@ -64,36 +63,11 @@ if "%NEED_PIP_INSTALL%"=="1" (
     echo [INFinance] Dependencias inalteradas. Pulando pip install.
 )
 
-set /a INFINANCE_PORT=5000
-:find_port
-netstat -ano | findstr /R /C:":%INFINANCE_PORT% .*LISTENING" >nul
-if not errorlevel 1 (
-    set /a INFINANCE_PORT+=1
-    if %INFINANCE_PORT% GTR 65535 (
-        call :die "Nao foi encontrada porta disponivel."
-    )
-    goto :find_port
-)
-
+if not defined INFINANCE_PORT set "INFINANCE_PORT=0"
 set "INFINANCE_HOST=127.0.0.1"
 set "INFINANCE_DEBUG=0"
-
-if not defined INFINANCE_SECRET_KEY (
-    if not exist "%SECRET_FILE%" (
-        powershell -NoProfile -Command "[Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')" > "%SECRET_FILE%"
-    )
-    set /p INFINANCE_SECRET_KEY=<"%SECRET_FILE%"
-)
-
-echo [INFinance] Porta disponivel encontrada: %INFINANCE_PORT%
-echo [INFinance] Abrindo em http://%INFINANCE_HOST%:%INFINANCE_PORT%/
-
-if /I not "%INFINANCE_NO_BROWSER%"=="1" (
-    start "" "http://%INFINANCE_HOST%:%INFINANCE_PORT%/" >nul 2>&1
-    if errorlevel 1 (
-        echo [INFinance] Aviso: nao foi possivel abrir o navegador automaticamente.
-    )
-)
+set "INFINANCE_OPEN_BROWSER=0"
+if /I not "%INFINANCE_NO_BROWSER%"=="1" set "INFINANCE_OPEN_BROWSER=1"
 
 "%PYTHON_EXE%" app.py
 set "EXIT_CODE=%ERRORLEVEL%"
