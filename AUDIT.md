@@ -10,6 +10,8 @@ Os 85 testes automatizados passaram. No Chromium, registrei previsão e apuraç�
 
 No Windows x64, usei Python 3.13, PyInstaller e Inno Setup para testar um pacote local em diretórios temporários com base fictícia. A janela de login, o atalho da área de trabalho, minimizar, maximizar e fechar funcionaram. A desinstalação removeu o atalho e preservou a base. O pacote de teste ficou local.
 
+A matriz validou Windows x64, Ubuntu 24.04 AMD64 e macOS 15 em Intel e Apple Silicon. O Windows executou o aplicativo instalado e conferiu a preservação da base após desinstalar. O Ubuntu instalou o `.deb` e abriu a tela de login. Nos dois macOS, a imagem `.dmg` foi montada, o aplicativo foi copiado e a tela de login abriu. As quatro plataformas geraram SHA-256 nos executores. [Matriz desktop](https://github.com/informigados/infinance/actions/runs/46516060626)
+
 ### Requisitos ainda abertos
 
 | Área | Entrega atual | Pendente para concluir o roadmap |
@@ -19,7 +21,7 @@ No Windows x64, usei Python 3.13, PyInstaller e Inno Setup para testar um pacote
 | Comercial | Propostas, contratos, reajuste, renovação, comparação mensal e alerta de concentração. | Vínculo a clientes, custos diretos e horas por contrato, conversão e margem por cliente. |
 | Fiscal | Estimativa com escopo de 2026 e controle local de DAS apurado com histórico e baixa. | Início de atividade, segregação, retenções, pró-labore, lucros, regras por vigência e integrações oficiais de emissão. |
 | Patrimônio | Avaliações datadas e metas ligadas às reservas. | Carteiras, custos e rendimentos, alocação por finalidade e metas encadeadas. |
-| UX e distribuição | Agenda com exportação ICS, busca global no espaço atual, backup verificado e pipeline de teste dos pacotes nativos. | Notificações nativas, tema claro, auditoria WCAG completa, backup criptografado, assinatura e validação final de distribuição. |
+| UX e distribuição | Agenda com exportação ICS, busca global no espaço atual, backup verificado e teste de instalação nativo nas quatro plataformas da matriz. | Notificações nativas, tema claro, auditoria WCAG completa, backup criptografado, assinatura e publicação da release após o fechamento do roadmap. |
 
 ## Reajustes, renovações e versão
 
