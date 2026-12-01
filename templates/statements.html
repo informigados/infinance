@@ -6,7 +6,7 @@
   <section>
     <a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Voltar às contas</a>
     <h1 class="if-form-title mt-3">Conciliação bancária</h1>
-    <p class="if-form-subtitle">Importe extratos CSV ou OFX para conferir lançamentos de mesma conta, data e valor. A importação não altera o saldo.</p>
+    <p class="if-form-subtitle">Importe extratos CSV ou OFX para conferir lançamentos da mesma conta. A conciliação aceita diferenças de data e valor sem alterar o saldo.</p>
   </section>
   {% if can_write and accounts %}
   <section class="max-w-3xl rounded-2xl bg-slate-900 border border-slate-800 p-5">

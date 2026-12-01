@@ -8,11 +8,10 @@ Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, d
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-CSS_Compilado-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![CI](https://github.com/INformigados/infinance/actions/workflows/ci.yml/badge.svg)](https://github.com/INformigados/infinance/actions/workflows/ci.yml)
 [![Exportações](https://img.shields.io/badge/Exportações-CSV%20%7C%20XLSX%20%7C%20TXT%20%7C%20PDF-0F766E)](#exportacoes-inteligentes)
-[![Status](https://img.shields.io/badge/Status-Em%20desenvolvimento-D97706)](CHANGELOG.md)
 [![Licença](https://img.shields.io/badge/Licença-MIT-16A34A)](#licenca)
 [![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/infinance)
 
-Versão atual do código **1.1.0 em desenvolvimento**. Consulte o [histórico de alterações](CHANGELOG.md).
+Versão **1.1.0**. Consulte o [histórico de alterações](CHANGELOG.md).
 
 ## 📚 Sumário
 
@@ -84,6 +83,9 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - Comparação de parcelas mínimas, avalanche e bola de neve no mesmo cenário de caixa.
 - **DAS/Fator R avançado** com cenários por anexos.
 - Simulação por anexo de receitas ordinárias do mercado interno, com proporcionalização no início de atividade para competências de 2026.
+- Estimativas mensais de pró-labore, INSS, IRRF e retenção sobre lucros para os cenários de 2026 descritos no formulário.
+- Planos de crise por espaço, com cenários de perda, ações registradas e prazo.
+- Carteiras de investimentos com aportes, resgates, taxas, tributos informados e avaliação de mercado.
 - **Controle de DAS** com previsão gerencial, valores apurados, revisões e baixas por competência. A apuração e a emissão oficiais são feitas no PGDAS-D. [Portal do Simples Nacional](https://www8.receita.fazenda.gov.br/SimplesNacional/aplicacoes.aspx?id=13)
 - **Autenticação com RBAC básico** (`admin`, `operator`, `viewer`) e gestão de usuários.
 - Cadastro com e-mail, nome de usuário e senha própria, aprovação de novos usuários e recuperação offline.
@@ -140,7 +142,13 @@ Dependências Python:
 <a id="como-executar"></a>
 ## 🚀 Como executar
 
-Os instaladores serão gerados e publicados como release no GitHub após a conclusão do roadmap.
+### Aplicativo desktop
+
+Os pacotes por plataforma e o arquivo `SHA256SUMS.txt` ficam em [Releases](https://github.com/informigados/infinance/releases).
+
+- **Windows x64** — execute `INFinance-Setup.exe`. O instalador cria uma entrada no menu Iniciar e oferece um atalho na área de trabalho.
+- **Ubuntu 24.04 AMD64** — instale o arquivo `.deb` com o gerenciador de pacotes ou com `sudo apt install ./INFinance-1.1.0-amd64.deb`.
+- **macOS 15** — abra a imagem `.dmg` da sua arquitetura (Intel ou Apple Silicon) e arraste o INFinance para Aplicativos.
 
 ### Executar pelo navegador no Windows
 
@@ -257,7 +265,7 @@ O sistema exporta com filtro mensal (`?month=YYYY-MM`) nas rotas de export:
 <a id="build-de-executavel-e-instalador"></a>
 ## 🖥️ Build de executável e instalador
 
-As instruções desta seção são para preparar a distribuição desktop ao final do roadmap.
+Use as instruções abaixo para gerar pacotes a partir do código-fonte.
 
 ### Windows x64
 
@@ -273,7 +281,7 @@ Saída esperada:
 
 ### Linux e macOS
 
-A matriz [Instaladores desktop](.github/workflows/desktop.yml) testa os pacotes nativos em Windows x64, Ubuntu 24.04 AMD64 e macOS 15 (Intel e Apple Silicon). Roda ao mudar arquivos de empacotamento na branch `main` ou por acionamento manual. Os pacotes e checksums ficam nos executores de teste por padrão. O envio como artefato do Actions é opcional e separado da publicação de uma release.
+A matriz [Instaladores desktop](.github/workflows/desktop.yml) testa os pacotes nativos em Windows x64, Ubuntu 24.04 AMD64 e macOS 15 (Intel e Apple Silicon). Uma tag de versão inicia o teste e publica os quatro pacotes e seus checksums somente após a aprovação dos jobs. Os pacotes não têm assinatura comercial nem notarização Apple.
 
 ### Dados, atualização e reversão
 
@@ -307,16 +315,17 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Em **Contas**, informe o saldo inicial e a data a partir da qual quer acompanhar os movimentos. Vincule as entradas recebidas e despesas já pagas às contas, sem relançar saldos que já estavam incluídos no valor inicial. Transferências dentro de um espaço só movem o saldo. Em **Saldos consolidados**, o titular consegue registrar transferências entre seus próprios espaços com natureza e referência.
 - Registre uma parcela ou previsão em **Compromissos**. Uma liquidação pode ser parcial e precisa indicar a conta. Use **Cartões** para registrar compras e baixar a fatura. Registre o mesmo pagamento uma vez, pela fatura ou pelo compromisso correspondente. **Contas** mostra os saldos registrados, **Compromissos** projeta valores em aberto e o **Relatório mensal** apresenta o resultado operacional legado e um quadro separado do caixa vinculado a contas.
 - Em **Compromissos → Gerenciar recorrências**, informe o primeiro vencimento, o valor e a frequência. Quando você consulta a agenda, a previsão ou o painel, a regra preenche a janela de 12 meses. Encerrar uma regra cancela os vencimentos futuros sem histórico de baixa.
-- Em **Orçamento**, compare o limite com despesas registradas e pagamentos operacionais da categoria. Em **Conciliação bancária**, use um CSV UTF-8 com referência estável por linha, data, descrição e valor com sinal, ou um OFX de uma única conta em BRL. Confira o lote e associe os movimentos de mesma data e valor. O OFX usa a referência bancária FITID para deduplicar. Importar ou retirar o lote altera só a conciliação. [Especificações OFX](https://financialdataexchange.org/about-fdx/ofx-work-group/)
+- Em **Orçamento**, compare o limite com despesas registradas e pagamentos operacionais da categoria. Em **Conciliação bancária**, importe um CSV UTF-8 ou OFX em BRL. Cada linha permite associar lançamentos da mesma conta e direção, com diferença de até sete dias. Informe um motivo quando a soma diferir do extrato. Importar, associar ou retirar o lote altera só a conciliação. [Especificações OFX](https://financialdataexchange.org/about-fdx/ofx-work-group/)
 - Em **Contratos**, ative uma proposta aceita para gerar os recebíveis. Use **Reajustar recebíveis** para informar o novo valor e a vigência a partir de hoje. O reajuste preserva os recebíveis anteriores à vigência, os cancelados e todos os que têm histórico de pagamento. **Preparar renovação** cria uma proposta vinculada com primeiro vencimento depois do último do contrato anterior. Ative essa proposta quando for aceita. Ao encerrar um contrato, os recebíveis futuros sem baixa ativa saem da projeção.
 - Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos. Para registrar um acordo confirmado, selecione os vencimentos substituídos e informe os valores por parcela para principal e encargos. Vencimentos com histórico de baixa ficam preservados.
 - Em **Patrimônio**, cadastre os ativos externos e as obrigações que ainda não estão representados nas contas. A avaliação mais recente de cada item compõe o patrimônio estimado. Uma meta por conta de reserva acompanha os fundos já existentes nessa conta.
+- Em **Carteiras de investimentos**, registre aportes e resgates na conta correspondente, com os valores brutos e os encargos em separado. Atualize a avaliação pela posição de mercado. O patrimônio soma essa posição, ajustada pelos movimentos registrados depois da avaliação.
 - Em **DAS/Fator R → Controle de DAS**, registre a previsão e depois informe o valor apurado, o vencimento e a referência. Registre o pagamento no compromisso vinculado e use o mesmo cadastro para retificar o total. Se já registrou um pagamento antigo em Despesas ou em outro compromisso, confira o lançamento existente antes de dar uma nova baixa.
 - Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido, concentração dos recebimentos registrados e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta.
 - Em **Agenda de vencimentos**, consulte o mês ou baixe um arquivo ICS dos compromissos em aberto. O arquivo inclui lembretes para um dia antes. Importe-o em um calendário compatível para receber os lembretes. O arquivo é uma cópia do mês selecionado. Mudanças feitas depois no INFinance exigem uma nova exportação e conferência no calendário. [Padrão iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 - No aplicativo desktop, ative os lembretes no menu **Notificações** se o sistema tiver suporte a avisos na bandeja. Enquanto o aplicativo estiver aberto e autenticado, ele consulta o espaço exibido e avisa uma vez por dia sobre compromissos pendentes vencidos ou com vencimento até amanhã. O aviso fica genérico para preservar os dados.
 
-A migração v8 acrescenta a preferência de tema, as regras de recorrência e o vínculo entre contratos e clientes. Bases anteriores à v7 também recebem as tabelas de DAS e renegociação. Bases anteriores à v6 recebem o histórico de reajustes e os vínculos de renovação. Bases anteriores à v5 recebem o histórico de alertas e os identificadores da agenda. Bases anteriores à v4 passam pela conversão de entradas e despesas legadas em centavos. A migração guarda uma cópia anterior como `infinance-pre-v8-*.db` para a base principal e usa o identificador do espaço nas cópias privadas. Para restaurar toda a instalação, use um backup completo da mesma data para preservar permissões e transferências entre espaços.
+A migração v9 preserva os registros anteriores e acrescenta os dados de conciliação, planos de crise e carteiras. A migração guarda uma cópia anterior como `infinance-pre-v9-*.db` para a base principal e usa o identificador do espaço nas cópias privadas. Para restaurar toda a instalação, use um backup completo da mesma data para preservar permissões e transferências entre espaços.
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions

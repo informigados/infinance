@@ -1,5 +1,4 @@
 import json
-import re
 import unittest
 from datetime import datetime
 
@@ -110,8 +109,8 @@ class RoutesSmokeTest(unittest.TestCase):
         self.assertIn(f'Versão {APP_VERSION}', about)
         self.assertIn('/CHANGELOG.md', about)
         current_heading = next(line for line in changelog.splitlines() if line.startswith('## '))
-        self.assertRegex(current_heading, rf'^## {re.escape(APP_VERSION)}\b')
-        self.assertIn(f'Versão atual do código **{APP_VERSION}', readme)
+        self.assertEqual(current_heading, f'## {APP_VERSION}')
+        self.assertIn(f'Versão **{APP_VERSION}**', readme)
         self.assertIn('](CHANGELOG.md)', readme)
         self.assertIn(f'#define MyAppVersion "{APP_VERSION}"', installer)
         self.assertEqual(lockfile['version'], APP_VERSION)

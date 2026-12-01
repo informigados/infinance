@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% from 'account_fields.html' import field %}
+{% from 'cash_fields.html' import account_select %}
+{% block title %}Carteiras de investimentos · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('investment_portfolios') if position else url_for('assets') }}">{{ 'Voltar às carteiras' if position else 'Voltar ao patrimônio' }}</a>
+  <h1 class="if-form-title">{{ position.name if position else 'Carteiras de investimentos' }}</h1>
+  {% if not position %}
+  <ul class="space-y-3">
+    {% for entry in entries %}
+    <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <a class="text-emerald-300 underline" href="{{ url_for('investment_portfolio', portfolio_id=entry.id) }}">{{ entry.name }}</a>
+      <p>{{ entry.estimated|reais|currency }} · {{ 'Liquidez informada a partir de ' ~ entry.liquid_on if entry.liquid_on else 'Liquidez sem data registrada' }}</p>
+    </li>
+    {% else %}<li>Nenhuma carteira cadastrada neste espaço.</li>{% endfor %}
+  </ul>
+  {% if can_write %}
+  <form method="post" class="if-form space-y-4 rounded-xl bg-slate-900 border border-slate-800 p-4">
+    <h2 class="font-semibold">Nova carteira</h2>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    {{ field('name', 'Nome da carteira', maxlength=100) }}
+    {{ field('liquid_on', 'Data de liquidez informada (opcional)', 'date', required=false) }}
+    <button type="submit" class="if-btn if-btn-primary">Criar carteira</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <dl class="grid sm:grid-cols-3 gap-4">
+    <div><dt>Patrimônio estimado</dt><dd>{{ position.estimated|reais|currency }}</dd></div>
+    <div><dt>Aportes menos resgates brutos</dt><dd>{{ position.principal|reais|currency }}</dd></div>
+    <div><dt>Taxas e tributos pagos</dt><dd>{{ position.charges|reais|currency }}</dd></div>
+  </dl>
+  <p>{{ 'Última avaliação em ' ~ position.valued_on if position.valued_on else 'Sem avaliação de mercado. O saldo estimado usa os movimentos informados.' }}</p>
+  <h2 class="font-semibold">Movimentações recentes</h2>
+  <ul class="space-y-2">
+    {% for row in movements %}<li class="break-words">{{ row.occurred_on }} · {{ row.account }} · {{ 'Aporte' if row.kind == 'deposit' else 'Resgate' }} bruto de {{ row.amount_cents|reais|currency }} · Taxas e tributos de {{ (row.fees_cents + row.taxes_cents)|reais|currency }}</li>
+    {% else %}<li>Nenhum movimento registrado.</li>{% endfor %}
+  </ul>
+  {% if can_write %}
+  <div class="grid lg:grid-cols-2 gap-4">
+    <form method="post" class="if-form space-y-4 rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <h2 class="font-semibold">Avaliar a carteira hoje</h2>
+      <p>Informe o valor total de mercado depois dos movimentos já registrados. Use esta avaliação para incluir uma posição que já existia.</p>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="mark"><input type="hidden" name="request_id" value="{{ mark_key }}">
+      <div><label for="mark-amount" class="block text-sm mb-2">Valor da carteira em reais</label>
+        <input id="mark-amount" name="amount" type="number" min="0" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+      <button type="submit" class="if-btn if-btn-primary">Salvar avaliação</button>
+    </form>
+    {% if accounts %}
+    <form method="post" class="if-form space-y-4 rounded-xl bg-slate-900 border border-slate-800 p-4">
+      <h2 class="font-semibold">Aporte ou resgate</h2>
+      <p>Registre o valor bruto. As taxas e tributos reduzem o saldo em conta. Registre cada movimentação uma vez.</p>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="request_id" value="{{ movement_key }}">
+      {{ account_select('account_id', 'Conta de origem ou destino', accounts) }}
+      <div><label for="portfolio-action" class="block text-sm mb-2">Movimento</label>
+        <select id="portfolio-action" name="action" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"><option value="deposit">Aporte</option><option value="withdraw">Resgate</option></select></div>
+      {{ field('occurred_on', 'Data do movimento', 'date', value=today) }}
+      {% for key, label in [('amount', 'Valor bruto em reais'), ('fees', 'Taxas em reais (opcional)'), ('taxes', 'Tributos em reais (opcional)')] %}
+      <div><label for="portfolio-{{ key }}" class="block text-sm mb-2">{{ label }}</label>
+        <input id="portfolio-{{ key }}" name="{{ key }}" type="number" min="0" step="0.01" {{ 'required' if key == 'amount' else '' }} class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+      {% endfor %}
+      <button type="submit" class="if-btn if-btn-primary">Registrar movimento</button>
+    </form>
+    {% else %}<p><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Cadastre uma conta</a> para registrar aportes ou resgates.</p>{% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,7 +1,7 @@
 import csv
 import io
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html import unescape
 
 from flask import abort, flash, redirect, render_template, request, url_for
@@ -44,6 +44,24 @@ def install_schema(db):
         )
     ''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_statement_entries_batch ON statement_entries(batch_id)')
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS statement_links (
+            movement TEXT PRIMARY KEY,
+            entry_id INTEGER NOT NULL REFERENCES statement_entries(id) ON DELETE CASCADE
+        )
+    ''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_statement_links_entry ON statement_links(entry_id)')
+    db.execute('''
+        CREATE TABLE IF NOT EXISTS statement_reviews (
+            entry_id INTEGER PRIMARY KEY REFERENCES statement_entries(id) ON DELETE CASCADE,
+            note TEXT NOT NULL
+        )
+    ''')
+    db.execute('''
+        INSERT INTO statement_links (movement, entry_id)
+        SELECT matched_movement, id FROM statement_entries WHERE matched_movement IS NOT NULL
+        ON CONFLICT (movement) DO NOTHING
+    ''')
 
 
 def parse_statement(raw, column_map, delimiter):
@@ -134,28 +152,39 @@ def matching_movements(db, entry):
     day = entry['date_posted']
     account = entry['cash_account_id']
     cents = entry['amount_cents']
+    value_date = date.fromisoformat(day)
+    offset = timedelta(days=7)
+    first = max(date.min.toordinal(), value_date.toordinal() - offset.days)
+    last = min(date.max.toordinal(), value_date.toordinal() + offset.days)
+    bounds = (account, date.fromordinal(first).isoformat(), date.fromordinal(last).isoformat())
     return db.execute('''
         WITH possible AS (
-            SELECT 'expense:' || id AS key, description AS label, -amount_cents AS cents
-            FROM expenses WHERE cash_account_id = ? AND date_incurred = ?
+            SELECT 'expense:' || id AS key, description AS label, -amount_cents AS cents, date_incurred AS moved_on
+            FROM expenses WHERE cash_account_id = ? AND date_incurred BETWEEN ? AND ?
             UNION ALL
-            SELECT 'receipt:' || id, 'Entrada #' || id, amount_cents
-            FROM transactions WHERE cash_account_id = ? AND date_received = ? AND status = 'recebido'
+            SELECT 'receipt:' || id, 'Entrada #' || id, amount_cents, date_received
+            FROM transactions WHERE cash_account_id = ? AND date_received BETWEEN ? AND ? AND status = 'recebido'
             UNION ALL
-            SELECT 'payment:' || p.id, c.label, CASE c.kind WHEN 'receivable' THEN p.amount_cents ELSE -p.amount_cents END
+            SELECT 'payment:' || p.id, c.label, CASE c.kind WHEN 'receivable' THEN p.amount_cents ELSE -p.amount_cents END, p.paid_on
             FROM commitment_payments p JOIN commitments c ON c.id = p.commitment_id
-            WHERE p.cash_account_id = ? AND p.paid_on = ? AND p.reversed_on IS NULL
+            WHERE p.cash_account_id = ? AND p.paid_on BETWEEN ? AND ? AND p.reversed_on IS NULL
             UNION ALL
-            SELECT 'transfer:' || id || ':out', 'Transferência enviada #' || id, -amount_cents
-            FROM cash_transfers WHERE source_id = ? AND occurred_on = ?
+            SELECT 'transfer:' || id || ':out', 'Transferência enviada #' || id, -amount_cents, occurred_on
+            FROM cash_transfers WHERE source_id = ? AND occurred_on BETWEEN ? AND ?
             UNION ALL
-            SELECT 'transfer:' || id || ':in', 'Transferência recebida #' || id, amount_cents
-            FROM cash_transfers WHERE destination_id = ? AND occurred_on = ?
+            SELECT 'transfer:' || id || ':in', 'Transferência recebida #' || id, amount_cents, occurred_on
+            FROM cash_transfers WHERE destination_id = ? AND occurred_on BETWEEN ? AND ?
+            UNION ALL
+            SELECT 'portfolio:' || m.id, p.name,
+                   CASE m.kind WHEN 'withdraw' THEN m.amount_cents ELSE -m.amount_cents END - m.fees_cents - m.taxes_cents,
+                   m.occurred_on
+            FROM portfolio_movements m JOIN portfolios p ON p.id = m.portfolio_id
+            WHERE m.account_id = ? AND m.occurred_on BETWEEN ? AND ?
         )
-        SELECT * FROM possible WHERE cents = ? AND NOT EXISTS (
-            SELECT 1 FROM statement_entries e WHERE e.matched_movement = possible.key AND e.id <> ?
-        ) ORDER BY label, key
-    ''', (account, day) * 5 + (cents, entry['id'])).fetchall()
+        SELECT possible.* FROM possible LEFT JOIN statement_links link ON link.movement = possible.key
+        WHERE cents <> 0 AND (cents > 0) = (? > 0) AND (link.entry_id IS NULL OR link.entry_id = ?)
+        ORDER BY (link.entry_id IS NULL), (moved_on <> ? OR cents <> ?), moved_on, label, key LIMIT 151
+    ''', bounds * 6 + (cents, entry['id'], day, cents)).fetchall()
 
 
 def get_batch(db, batch_id):
@@ -254,14 +283,36 @@ def register_routes(app, get_db, accounts):
         if entry is None:
             abort(404)
         if request.method == 'POST':
-            selected = request.form.get('movement')
-            with db:
-                db.execute('BEGIN IMMEDIATE')
-                if selected == '' or any(row['key'] == selected for row in matching_movements(db, entry)):
-                    db.execute('UPDATE statement_entries SET matched_movement = ? WHERE id = ? AND batch_id = ?',
-                               (selected or None, entry_id, batch_id))
-                    flash('Conciliação atualizada.', 'success')
-                else:
-                    flash('O lançamento selecionado não está disponível para esta linha.', 'error')
+            try:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    entry = db.execute('SELECT * FROM statement_entries WHERE batch_id = ? AND id = ?',
+                                       (batch_id, entry_id)).fetchone()
+                    if entry is None:
+                        abort(404)
+                    selected = list(dict.fromkeys(filter(None, request.form.getlist('movement'))))
+                    candidates = {row['key']: row for row in matching_movements(db, entry)}
+                    if len(selected) > 20 or not all(key in candidates for key in selected):
+                        raise ValueError('Escolha até 20 lançamentos disponíveis para esta linha.')
+                    total = sum(candidates[key]['cents'] for key in selected)
+                    note = request.form.get('note', '').strip()
+                    if len(note) > 300 or (selected and total != entry['amount_cents'] and not note):
+                        raise ValueError('Explique a diferença de valor em até 300 caracteres.')
+                    db.execute('DELETE FROM statement_links WHERE entry_id = ?', (entry_id,))
+                    db.executemany('INSERT INTO statement_links VALUES (?, ?)', ((key, entry_id) for key in selected))
+                    db.execute('UPDATE statement_entries SET matched_movement = ? WHERE id = ?',
+                               (selected[0] if selected else None, entry_id))
+                    db.execute('DELETE FROM statement_reviews WHERE entry_id = ?', (entry_id,))
+                    if selected and note:
+                        db.execute('INSERT INTO statement_reviews VALUES (?, ?)', (entry_id, note))
+                flash('Conciliação atualizada.', 'success')
+            except ValueError as exc:
+                flash(str(exc), 'error')
             return redirect(url_for('reconcile_statement', batch_id=batch_id, entry_id=entry_id))
-        return render_template('statement_match.html', batch=batch, entry=entry, candidates=matching_movements(db, entry))
+        candidates = matching_movements(db, entry)
+        selected = {row[0] for row in db.execute('SELECT movement FROM statement_links WHERE entry_id = ?', (entry_id,))}
+        valid = [row for row in candidates if row['key'] in selected]
+        note = db.execute('SELECT note FROM statement_reviews WHERE entry_id = ?', (entry_id,)).fetchone()
+        return render_template('statement_match.html', batch=batch, entry=entry, candidates=candidates,
+                               selected=selected, valid=valid, note=note['note'] if note else '',
+                               difference=entry['amount_cents'] - sum(row['cents'] for row in valid))

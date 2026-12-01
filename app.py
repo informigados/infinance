@@ -33,7 +33,7 @@ from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery
 from core.database_backup import backup_database
 from core.planning import compare_debt_payment, compare_debt_strategies, parse_number, project_investment, recovery_scenario, service_price
 from core import workspaces as workspace_store
-from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, recurrences, search, statement_import, tax_register
+from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, crisis, investments, payroll, recurrences, search, statement_import, tax_register
 from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
 from core.fiscal import PGDAS_MANUAL, RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced, simulate_grouped_das
 
@@ -84,7 +84,7 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -127,11 +127,13 @@ POST_LOGIN_ENDPOINTS = {
     'simulator',
     'das_advanced',
     'das_grouped',
+    'owner_tax_estimates',
     'tax_register',
     'finance_search',
     'monthly_report',
     'planning',
     'debt_strategies',
+    'crisis_plans',
     'users',
     'workspaces',
     'workspace_transfers',
@@ -142,6 +144,7 @@ POST_LOGIN_ENDPOINTS = {
     'recurrence_list',
     'bank_statements',
     'assets',
+    'investment_portfolios',
     'contracts',
     'debts',
     'financial_alerts',
@@ -160,6 +163,7 @@ WRITE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
 WRITE_EXEMPT_ENDPOINTS = {
     'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'das_grouped', 'planning', 'debt_strategies',
     'workspaces', 'workspace_members', 'workspace_transfers', 'reverse_workspace_transfer',
+    'owner_tax_estimates',
 }
 UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
     'logout', 'users', 'approve_user', 'delete_user', 'update_user_username', 'update_user_role',
@@ -316,14 +320,7 @@ def get_db() -> sqlite3.Connection:
     if 'active_workspace' not in g:
         return get_primary_db()
     if 'workspace_db' not in g:
-        path = workspace_store.workspace_path(app.config['DATABASE'], g.active_workspace['id'])
-        try:
-            g.workspace_db = connect_db(path, existing=True)
-        except sqlite3.OperationalError:
-            abort(503, description='A base deste espaço está indisponível.')
-        if g.workspace_db.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION:
-            with g.workspace_db:
-                init_db(g.workspace_db, primary=False)
+        g.workspace_db = connect_workspace_db(g.active_workspace['id'])
     return g.workspace_db
 
 
@@ -460,8 +457,10 @@ def init_db(db=None, *, primary=True) -> None:
         cards.install_schema(cur)
         commitment_store.install_schema(cur)
         recurrences.install_schema(cur)
+        crisis.install_schema(cur)
         statement_import.install_schema(cur)
         assets.install_schema(cur)
+        investments.install_schema(cur)
         agreements.install_schema(cur)
         ensure_column(cur, 'commercial_contracts', 'client_id', ALLOWED_SCHEMA_ALTERS['commercial_contracts']['client_id'])
         cur.execute('CREATE INDEX IF NOT EXISTS idx_contract_client ON commercial_contracts(client_id)')
@@ -2997,12 +2996,24 @@ def create_workspace(db, user_id, name, kind):
     return identifier
 
 
-def open_finance_db(workspace_id):
+def connect_workspace_db(workspace_id):
     path = workspace_store.workspace_path(app.config['DATABASE'], workspace_id)
     try:
-        return closing(connect_db(path, existing=True))
+        db = connect_db(path, existing=True)
     except sqlite3.OperationalError:
         abort(503, description='A base deste espaço está indisponível.')
+    try:
+        if db.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION:
+            with db:
+                init_db(db, primary=False)
+    except BaseException:
+        db.close()
+        raise
+    return db
+
+
+def open_finance_db(workspace_id):
+    return closing(connect_workspace_db(workspace_id))
 
 
 def account_balances(db, cutoff, *, workspace_id=None):
@@ -3040,10 +3051,13 @@ recurrences.register_routes(app, get_db, EXPENSE_CATEGORIES)
 cards.register_routes(app, get_db, EXPENSE_CATEGORIES, parse_month_or_default, month_to_date_range, cash.accounts)
 statement_import.register_routes(app, get_db, cash.accounts)
 assets.register_routes(app, get_db, account_balances)
+investments.register_routes(app, get_db, cash.accounts)
 agreements.register_routes(app, get_db, parse_month_or_default, month_to_date_range)
 alerts.register_routes(app, get_db, get_current_user, EXPENSE_CATEGORIES, parse_month_or_default,
                        month_to_date_range, account_balances)
 tax_register.register_routes(app, get_db, parse_month_or_none)
+payroll.register_routes(app, parse_month_or_none)
+crisis.register_routes(app, get_db)
 search.register_routes(app, get_db)
 for financial_rule in list(app.url_map.iter_rules()):
     if financial_rule.endpoint not in UNSCOPED_ENDPOINTS:

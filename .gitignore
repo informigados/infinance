@@ -60,6 +60,7 @@ build/
 *.log
 logs/
 analises/
+futuro-do-sistema/
 docs/
 .cache/
 .tmp/

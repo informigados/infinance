@@ -3,6 +3,7 @@ from datetime import date
 from flask import abort, flash, redirect, render_template, request, url_for
 
 from core.cash import assigned_account, dated_value
+from core.investments import positions
 from core.money import reais, to_cents
 
 
@@ -90,9 +91,10 @@ def register_routes(app, get_db, account_balances):
         cash_cents = sum(a['balance_cents'] for a in accounts)
         external_assets = sum(r['value_cents'] for r in holdings if r['kind'] == 'asset')
         external_liabilities = sum(r['value_cents'] for r in holdings if r['kind'] == 'liability')
+        portfolios = sum(row['estimated'] for row in positions(db))
         return render_template(
             'assets.html', kinds=KINDS, today=today.isoformat(), cash_balance=reais(cash_cents),
-            net_worth=reais(cash_cents + external_assets - external_liabilities),
+            net_worth=reais(cash_cents + external_assets + portfolios - external_liabilities), portfolio_value=reais(portfolios),
             external_assets=reais(external_assets), external_liabilities=reais(external_liabilities),
             reserves=reserves, goals=goals, holdings=holdings,
         )

@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% from 'account_fields.html' import field %}
+{% block title %}Planos de crise · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('planning') }}">Voltar ao planejamento</a>
+  <h1 class="if-form-title">Planos de crise</h1>
+  <p class="if-form-subtitle">Compare o mês esperado, um cenário de perda e o saldo após as medidas previstas. O plano registra premissas e ações, sem movimentar o caixa.</p>
+  {% for plan in plans %}
+  <article class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+    <h2 class="text-lg font-semibold">{{ plan.name }}</h2>
+    <p>Prazo em {{ plan.due_on }}{% if plan.completed_on %} · Concluído em {{ plan.completed_on }}{% endif %}</p>
+    <p class="break-words whitespace-pre-wrap">{{ plan.notes }}</p>
+    <dl class="grid sm:grid-cols-3 gap-2">
+    {% for key, label in [('base', 'Saldo esperado'), ('stress', 'Saldo com impacto'), ('adjusted', 'Saldo após o plano')] %}
+      <div><dt>{{ label }}</dt><dd class="{{ 'text-rose-300' if plan[key] < 0 else 'text-emerald-300' }}">{{ plan[key]|reais|currency }}</dd></div>
+    {% endfor %}
+    </dl>
+    <details><summary class="cursor-pointer text-emerald-300">Premissas registradas</summary>
+      <dl class="grid sm:grid-cols-2 gap-2 mt-3">
+      {% for key, label in fields.items() %}<div><dt>{{ label }}</dt><dd>{{ plan[key]|reais|currency }}</dd></div>{% endfor %}
+      </dl>
+    </details>
+    {% if can_write and not plan.completed_on %}
+    <form method="post" action="{{ url_for('finish_crisis_plan', plan_id=plan.id) }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="if-btn if-btn-secondary">Marcar plano como concluído</button>
+    </form>
+    {% endif %}
+  </article>
+  {% else %}<p class="text-slate-300">Nenhum plano salvo neste espaço.</p>{% endfor %}
+  {% if can_write %}
+  <form method="post" class="if-form rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+    <h2 class="text-lg font-semibold">Novo plano</h2>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="request_id" value="{{ key }}">
+    <div class="grid sm:grid-cols-2 gap-3">{{ field('name', 'Nome do plano', maxlength=100) }}{{ field('due_on', 'Prazo das ações', 'date', value=today) }}</div>
+    <div><label for="crisis-actions" class="block text-sm mb-2">Ações e prioridades</label>
+      <textarea id="crisis-actions" name="notes" maxlength="700" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></textarea></div>
+    <p class="text-sm text-slate-300">Informe os valores mensais em reais. Campos vazios equivalem a zero.</p>
+    <div class="grid sm:grid-cols-2 gap-3">
+      {% for key, label in fields.items() %}
+      <div><label for="crisis-{{ key }}" class="block text-sm mb-2">{{ label }}</label>
+        <input id="crisis-{{ key }}" name="{{ key }}" type="number" min="0" step="0.01" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="if-btn if-btn-primary">Salvar plano</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

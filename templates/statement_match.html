@@ -5,22 +5,30 @@
   <a class="text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">Voltar ao extrato</a>
   <h1 class="if-form-title">Conciliar lançamento</h1>
   <p>{{ entry.date_posted }} · {{ entry.amount_cents|reais|currency }} · {{ entry.description }}</p>
-  {% if entry.matched_movement and entry.matched_movement not in candidates|map(attribute='key')|list %}
-  <p class="text-amber-200">A associação anterior precisa ser revista. O lançamento mudou ou foi excluído.</p>
+  {% if selected|length != valid|length %}
+  <p class="text-amber-200">Há associações para revisar. Um ou mais lançamentos mudaram ou foram excluídos.</p>
   {% endif %}
-  {% if not candidates %}<p class="text-slate-400">Nenhum lançamento disponível com a mesma data e valor nesta conta.</p>{% endif %}
+  {% if selected %}
+  <p>Diferença atual entre o extrato e os lançamentos associados de {{ difference|reais|currency }}.</p>
+  {% if note %}<p class="break-words">{{ note }}</p>{% endif %}
+  <ul class="space-y-2">{% for option in valid %}<li>{{ option.moved_on }} · {{ option.cents|reais|currency }} · {{ option.label }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if not candidates %}<p class="text-slate-400">Nenhum lançamento disponível nesta conta, na mesma direção e em até sete dias da data do extrato.</p>{% endif %}
   {% if can_write %}
   <form method="post" class="if-form space-y-4">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-    <div><label for="statement-movement" class="block text-sm mb-2">Lançamento correspondente</label>
-      <select id="statement-movement" name="movement" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
-        <option value="">Sem associação</option>
-        {% for option in candidates %}<option value="{{ option.key }}" {{ 'selected' if option.key == entry.matched_movement else '' }}>{{ option.label }}</option>{% endfor %}
-      </select></div>
+    <fieldset class="space-y-2">
+      <legend class="font-semibold">Até 20 lançamentos correspondentes</legend>
+      {% for option in candidates %}
+      <label class="flex gap-2 items-start break-words"><input type="checkbox" name="movement" value="{{ option.key }}" class="mt-1" {{ 'checked' if option.key in selected else '' }}>
+        <span>{{ option.moved_on }} · {{ option.cents|reais|currency }} · {{ option.label }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <div><label for="statement-note" class="block text-sm mb-2">Motivo da diferença, obrigatório se os valores não somarem o total do extrato</label>
+      <textarea id="statement-note" name="note" maxlength="300" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">{{ note }}</textarea></div>
+    <p class="text-sm text-slate-300">Para remover uma associação, desmarque todos os lançamentos e salve.</p>
     <button type="submit" class="if-btn if-btn-primary">Salvar conciliação</button>
   </form>
-  {% else %}
-  {% for option in candidates if option.key == entry.matched_movement %}<p>Associado a {{ option.label }}</p>{% endfor %}
   {% endif %}
 </section>
 {% endblock %}

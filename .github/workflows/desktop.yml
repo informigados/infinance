@@ -3,6 +3,7 @@ name: Instaladores desktop
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - '.github/workflows/desktop.yml'
       - 'desktop.py'
@@ -130,8 +131,36 @@ jobs:
           cd dist/installer
           python -c "import hashlib, pathlib; paths = sorted(p for p in pathlib.Path('.').iterdir() if p.suffix in ('.exe', '.deb', '.dmg')); assert paths; pathlib.Path('SHA256SUMS.txt').write_text(''.join(f'{hashlib.file_digest(p.open(\"rb\"), \"sha256\").hexdigest()}  {p.name}\n' for p in paths), encoding='ascii')"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && inputs.upload_packages
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload_packages)
         with:
           name: INFinance-${{ matrix.target }}
           path: dist/installer/
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: INFinance-*
+          path: packaged
+      - name: Verify checksums and publication metadata
+        run: python scripts/prepare_release.py "$GITHUB_REF_NAME" packaged release-assets
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag \
+            --title "INFinance ${GITHUB_REF_NAME#v}" --notes-file release-notes.md --latest

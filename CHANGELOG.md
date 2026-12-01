@@ -1,6 +1,14 @@
 # Histórico de alterações
 
-## 1.1.0 em desenvolvimento
+## 1.1.0
+
+### Conciliação, patrimônio e simulações
+
+- Conciliação de uma linha bancária com múltiplos lançamentos da mesma conta, janela de sete dias e registro de diferenças sem ajuste automático do caixa.
+- Planos de crise por espaço, com cenário base, impacto, medidas planejadas e conclusão.
+- Carteiras com avaliação, aportes, resgates, custos, tributos informados e cálculo do patrimônio.
+- Estimativas de pró-labore e retenção sobre lucros para os cenários de 2026 descritos no sistema.
+- Migração v9 com backup e preservação das associações de extrato.
 
 ### Backup, acessibilidade e planejamento
 
@@ -25,7 +33,7 @@
 - Reajuste por vigência dos recebíveis válidos sem histórico de pagamento, com registro do novo valor e da quantidade de recebíveis alterados.
 - Renovação cria uma proposta vinculada ao contrato anterior. A ativação gera os novos recebíveis depois do último vencimento do contrato original.
 - Migração v6 com backup antes da criação do histórico de reajustes e dos vínculos de renovação.
-- A página Sobre exibe a versão usada pelo projeto e o README aponta para este histórico. A distribuição dos instaladores fica para a release final.
+- A página Sobre exibe a versão do aplicativo e liga ao histórico de alterações.
 
 ### Evolução financeira e contas
 
@@ -41,7 +49,7 @@
 - Recuperação offline por código individual de uso único, com encerramento de sessões após redefinição.
 - Migração v2 preserva as contas existentes e prepara o cadastro de e-mail e código em Minha conta.
 
-### Prévia desktop de 30/11/2026
+### Aplicativo desktop
 
 - Nova janela desktop com controles nativos, identidade visual e salvamento de exportações por diálogo do sistema.
 - Senha inicial exclusiva, troca obrigatória de credenciais temporárias, invalidação de sessões após troca e limitação de tentativas de login.

@@ -86,11 +86,14 @@ def balances(db, cutoff):
             SELECT p.cash_account_id, CASE c.kind WHEN 'receivable' THEN p.amount_cents ELSE -p.amount_cents END
             FROM commitment_payments p JOIN commitments c ON c.id = p.commitment_id
             WHERE p.paid_on <= ? AND (p.reversed_on IS NULL OR p.reversed_on > ?)
+            UNION ALL
+            SELECT account_id, CASE kind WHEN 'withdraw' THEN amount_cents ELSE -amount_cents END - fees_cents - taxes_cents
+            FROM portfolio_movements WHERE occurred_on <= ?
         ), totals AS (SELECT account_id, SUM(cents) AS cents FROM changes GROUP BY account_id)
         SELECT a.*, a.opening_cents + COALESCE(t.cents, 0) AS balance_cents
         FROM cash_accounts a LEFT JOIN totals t ON t.account_id = a.id
         WHERE a.opened_on <= ? ORDER BY a.name, a.id
-    ''', (cutoff,) * 7).fetchall()
+    ''', (cutoff,) * 8).fetchall()
 
 
 def month_flow(db, start, end, cutoff):
