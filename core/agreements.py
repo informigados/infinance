@@ -129,6 +129,17 @@ def renewal_start(item, today):
     return max(today, (last_due + timedelta(days=1)).isoformat())
 
 
+def selected_client(db):
+    raw = request.form.get('client_id', '')
+    if not raw:
+        return None
+    if raw.isascii() and raw.isdigit() and len(raw) <= 19 and 1 <= int(raw) <= 2**63 - 1:
+        client = db.execute('SELECT id, name FROM clients WHERE id = ?', (int(raw),)).fetchone()
+        if client:
+            return client
+    raise ValueError('Selecione um cliente cadastrado neste espaço.')
+
+
 def was_activated(db, item):
     return item['state'] == 'active' or (item['state'] == 'ended' and db.execute(
         'SELECT 1 FROM contract_commitments WHERE contract_id = ?', (item['id'],)
@@ -161,9 +172,10 @@ def renew_contract(db, item, today):
     if any(row['state'] != 'ended' or row['was_activated'] for row in contract_renewals(db, item['id'])):
         raise ValueError('Já existe uma renovação para este contrato. Continue pelo registro vinculado.')
     renewal_id = db.execute('''
-        INSERT INTO commercial_contracts (name, client_name, scope, first_due_on, months, monthly_cents, request_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    ''', (item['name'], item['client_name'], item['scope'], due_on, months, price, key)).lastrowid
+        INSERT INTO commercial_contracts
+            (name, client_name, scope, first_due_on, months, monthly_cents, request_key, client_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (item['name'], item['client_name'], item['scope'], due_on, months, price, key, item['client_id'])).lastrowid
     db.execute('INSERT INTO contract_renewals VALUES (?, ?)', (renewal_id, item['id']))
     return renewal_id
 
@@ -320,13 +332,17 @@ def register_routes(app, get_db, parse_month, month_range):
                 client = request.form.get('client', '').strip()
                 scope = request.form.get('scope', '').strip()
                 due_on, months, price = contract_terms()
-                if not 1 <= len(name) <= 80 or not 1 <= len(client) <= 100 or len(scope) > 500:
-                    raise ValueError('Confira o nome, o cliente e o escopo da proposta.')
                 with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    linked = selected_client(db)
+                    client = linked['name'] if linked else client
+                    if not 1 <= len(name) <= 80 or (linked is None and not 1 <= len(client) <= 100) or len(scope) > 500:
+                        raise ValueError('Confira o nome, o cliente e o escopo da proposta.')
                     db.execute('''
-                        INSERT INTO commercial_contracts (name, client_name, scope, first_due_on, months, monthly_cents, request_key)
-                        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (request_key) DO NOTHING
-                    ''', (name, client, scope, due_on, months, price, request_key()))
+                        INSERT INTO commercial_contracts
+                            (name, client_name, scope, first_due_on, months, monthly_cents, request_key, client_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (request_key) DO NOTHING
+                    ''', (name, client, scope, due_on, months, price, request_key(), linked['id'] if linked else None))
                 flash('Proposta salva.', 'success')
             except ValueError as exc:
                 flash(str(exc), 'error')
@@ -347,8 +363,17 @@ def register_routes(app, get_db, parse_month, month_range):
             ), 0)
             FROM contract_commitments cc JOIN commitment_payments p ON p.commitment_id = cc.commitment_id
         ''', (start, end, start, end)).fetchone()[0]
+        issued, activated = db.execute('''
+            SELECT COUNT(*), COUNT(CASE WHEN EXISTS (
+                SELECT 1 FROM contract_commitments cc WHERE cc.contract_id = c.id
+            ) THEN 1 END)
+            FROM commercial_contracts c
+            WHERE NOT EXISTS (SELECT 1 FROM contract_renewals r WHERE r.renewal_id = c.id)
+        ''').fetchone()
+        clients = db.execute('SELECT id, name FROM clients ORDER BY name, id').fetchall()
         return render_template('contracts.html', entries=entries, booked=booked, received=received,
-                               month=month, today=date.today().isoformat(), request_id=uuid4().hex)
+                               month=month, today=date.today().isoformat(), request_id=uuid4().hex,
+                               clients=clients, issued=issued, activated=activated)
 
     @app.route('/contratos/<int:contract_id>', methods=['GET', 'POST'])
     def contract_detail(contract_id):
@@ -363,6 +388,11 @@ def register_routes(app, get_db, parse_month, month_range):
                     contract = get_record(db, 'commercial_contracts', contract_id)
                     if action == 'adjust':
                         message = adjust_contract(db, contract, today)
+                    elif action == 'client':
+                        linked = selected_client(db)
+                        db.execute('UPDATE commercial_contracts SET client_id = ? WHERE id = ?',
+                                   (linked['id'] if linked else None, contract_id))
+                        message = 'Vínculo com o cadastro de clientes atualizado.'
                     elif action == 'renew':
                         destination = renew_contract(db, contract, today)
                         message = 'Proposta de renovação pronta para revisão e ativação.'
@@ -387,10 +417,11 @@ def register_routes(app, get_db, parse_month, month_range):
         can_renew = was_activated(db, contract) and not any(
             row['state'] != 'ended' or row['was_activated'] for row in renewals
         )
+        clients = db.execute('SELECT id, name FROM clients ORDER BY name, id').fetchall()
         return render_template('contract_detail.html', contract=contract, rows=rows, adjustments=adjustments,
                                previous=previous, renewals=renewals, today=today,
                                renewal_min=renewal_start(contract, today) if can_renew else None,
-                               adjustment_key=uuid4().hex, renewal_key=uuid4().hex)
+                               adjustment_key=uuid4().hex, renewal_key=uuid4().hex, clients=clients)
 
     @app.route('/dividas', methods=['GET', 'POST'])
     def debts():

@@ -1,10 +1,13 @@
 ﻿<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="{{ current_user.theme if current_user else 'dark' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="infinance-favicon" content="{{ asset_url('infinance-icon.svg') }}">
+  {% if current_user and show_workspace and config.INFINANCE_DESKTOP %}
+  <meta name="infinance-desktop-reminder" content="{{ url_for('desktop_reminder') }}">
+  {% endif %}
   <title>{% block title %}INFinance{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="{{ asset_url('infinance-icon.svg') }}">
   <link rel="icon" href="{{ asset_url('infinance-icon.svg') }}">
@@ -15,6 +18,7 @@
 </head>
 <body class="m-0 bg-slate-950 text-slate-100 min-h-screen">
   <div class="min-h-screen flex flex-col">
+    <a class="skip-link" href="#main-content">Ir para o conteúdo</a>
     <header class="border-b border-slate-800 bg-slate-900 sticky top-0 z-50">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
         <div class="flex items-start justify-between gap-4">
@@ -150,7 +154,7 @@
     {% else %}
       {% set main_classes = main_classes + ' py-8' %}
     {% endif %}
-    <main class="{{ main_classes }}">
+    <main id="main-content" tabindex="-1" class="{{ main_classes }}">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
           <div class="space-y-3 mb-6" role="status">

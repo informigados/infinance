@@ -1,7 +1,7 @@
-{% macro field(name, label, type='text', autocomplete='off', value='', minlength=none, maxlength=none) -%}
+{% macro field(name, label, type='text', autocomplete='off', value='', minlength=none, maxlength=none, required=true) -%}
 <div>
   <label for="{{ name }}" class="block text-sm text-slate-300 mb-2">{{ label }}</label>
-  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" autocomplete="{{ autocomplete }}" required
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" autocomplete="{{ autocomplete }}"{% if required %} required{% endif %}
          {% if value %}value="{{ value }}"{% endif %}
          {% if minlength %}minlength="{{ minlength }}"{% endif %}
          {% if maxlength %}maxlength="{{ maxlength }}"{% endif %}

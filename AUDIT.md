@@ -1,5 +1,14 @@
 # Auditoria do INFinance
 
+## Backup, planejamento e recorrências
+
+- Backup completo criptografado com AES-256-GCM e scrypt, com teste de restauração, rejeição de senha errada e rejeição de arquivo modificado. A cópia de dados em uso continua no SQLite original. [Documentação da biblioteca de criptografia](https://cryptography.io/en/stable/hazmat/primitives/symmetric-encryption/)
+- Notificações opcionais no aplicativo aberto. O Qt consultou a agenda autenticada e acionou uma chamada de aviso em duas consultas no mesmo dia. O conteúdo é genérico e o recurso depende da bandeja do sistema. [Documentação do Qt sobre a bandeja](https://doc.qt.io/qt-6/qsystemtrayicon.html)
+- Migração v8 com tema por conta, recorrências e vínculos de contratos. O cronograma materializa vencimentos na consulta do espaço, com idempotência e preservação de baixas ao encerrar.
+- Planejamento com dois métodos de redistribuir o mesmo orçamento de dívidas. A simulação de DAS agrupa receitas por anexo e aplica a base proporcional e o Fator R no início de atividade para cenários ordinários de competência de 2026. A apuração oficial e as exceções de regime continuam no PGDAS-D. [Manual do PGDAS-D](https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/MANUAL_PGDAS-D_2018_V4.pdf)
+
+Os 91 testes automatizados passaram. No Chromium, oito telas em 320, 768 e 1440 px com ambos os temas passaram em 48 verificações sem rolagem horizontal ou erros JavaScript. Foram conferidos o cálculo por anexo, a comparação de dívidas, a geração de vencimentos recorrentes e o vínculo de proposta com cliente.
+
 ## Preparação de distribuição e revisão do roadmap
 
 Revisão a partir do commit `c99bea5`. O Controle de DAS mantém histórico de previsão, valor apurado e retificações. Uma competência tem até um compromisso associado. O valor liquidado vem das baixas desse compromisso e uma revisão abaixo das baixas ativas é recusada. O controle registra dados informados pelo usuário. Emissão e declaração continuam no portal oficial. A simulação estima um anexo por vez e não aplica a transição do PGDAS-D de novembro de 2026. [Portal do Simples Nacional](https://www8.receita.fazenda.gov.br/SimplesNacional/aplicacoes.aspx?id=13) · [Comunicado da Receita Federal sobre a atualização do PGDAS-D](https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/novembro/pgdas-d-e-atualizado-para-atender-a-reforma-tributaria-a-partir-de-novembro-de-2026/)
@@ -17,11 +26,11 @@ A matriz validou Windows x64, Ubuntu 24.04 AMD64 e macOS 15 em Intel e Apple Sil
 | Área | Entrega atual | Pendente para concluir o roadmap |
 | --- | --- | --- |
 | Modelo financeiro | Espaços isolados, centavos, transferências e estornos, baixas, cartões e projeção. Painel de caixa livre com reserva e vencimentos próximos. | Centros de custo, projetos, fornecedores, regime de competência ampliado e trilha geral de alterações. |
-| Operação e recuperação | Conciliação CSV/OFX, busca por espaço, orçamento, cotação de quitação, renegociação registrada e simuladores de recuperação e antecipação. | Recorrências contínuas, correção de extrato, conciliação flexível, comprovantes em arquivo, comparação avalanche/bola de neve e planos de crise persistidos. |
-| Comercial | Propostas, contratos, reajuste, renovação, comparação mensal e alerta de concentração. | Vínculo a clientes, custos diretos e horas por contrato, conversão e margem por cliente. |
-| Fiscal | Estimativa com escopo de 2026 e controle local de DAS apurado com histórico e baixa. | Início de atividade, segregação, retenções, pró-labore, lucros, regras por vigência e integrações oficiais de emissão. |
+| Operação e recuperação | Conciliação CSV/OFX, busca por espaço, orçamento, recorrências contínuas, renegociação e simulação de antecipação, avalanche e bola de neve. | Correção de extrato, conciliação flexível, comprovantes em arquivo e planos de crise persistidos. |
+| Comercial | Propostas, contratos vinculados ao cadastro de clientes, reajuste, renovação, comparação mensal, conversão histórica e alerta de concentração. | Custos diretos e horas por contrato e margem por cliente. |
+| Fiscal | Estimativas de 2026 por anexo, início de atividade em cenários ordinários e controle local de DAS apurado com histórico e baixa. | Retenções, pró-labore, lucros e demais regras por vigência. A emissão de nota fiscal está fora do escopo atual. |
 | Patrimônio | Avaliações datadas e metas ligadas às reservas. | Carteiras, custos e rendimentos, alocação por finalidade e metas encadeadas. |
-| UX e distribuição | Agenda com exportação ICS, busca global no espaço atual, backup verificado e teste de instalação nativo nas quatro plataformas da matriz. | Notificações nativas, tema claro, auditoria WCAG completa, backup criptografado, assinatura e publicação da release após o fechamento do roadmap. |
+| UX e distribuição | Agenda ICS, lembretes nativos enquanto o desktop está aberto, tema claro, busca, backup criptografado e matriz de teste de instaladores. | Auditoria WCAG completa, assinatura e publicação da release após o fechamento do roadmap. |
 
 ## Reajustes, renovações e versão
 

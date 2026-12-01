@@ -1,16 +1,18 @@
 """Run the local application inside a native desktop window."""
 
 import ctypes
+import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 from threading import Thread
 
-from PySide6.QtCore import QLockFile, QTimer, QUrl
+from PySide6.QtCore import QLockFile, QSettings, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QSystemTrayIcon
 from waitress import create_server
 
 
@@ -41,6 +43,85 @@ def save_download(download, window):
         download.accept()
 
 
+class DesktopReminders:
+    def __init__(self, page, window, data_dir):
+        self.page = page
+        self.settings = QSettings(str(data_dir / 'desktop.ini'), QSettings.Format.IniFormat)
+        self.tray = QSystemTrayIcon(window.windowIcon(), window)
+        self.tray.setToolTip('INFinance')
+        def focus_window():
+            if window.isMinimized():
+                window.showNormal()
+            window.raise_()
+            window.activateWindow()
+
+        self.tray.messageClicked.connect(focus_window)
+        self.timer = QTimer(window)
+        self.timer.setInterval(60_000)
+        self.timer.timeout.connect(self.poll)
+        self.page.loadFinished.connect(lambda ok: self.poll() if ok else None)
+        menu = window.menuBar().addMenu('Notificações')
+        action = menu.addAction('Lembrar vencimentos enquanto o INFinance estiver aberto')
+        action.setCheckable(True)
+        action.setEnabled(QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages())
+        action.setChecked(self.settings.value('reminders/enabled', False, type=bool) and action.isEnabled())
+        action.toggled.connect(self.set_enabled)
+        self.update_timer(action.isChecked())
+
+    def set_enabled(self, enabled):
+        self.settings.setValue('reminders/enabled', enabled)
+        self.update_timer(enabled)
+
+    def update_timer(self, enabled):
+        self.tray.setVisible(enabled)
+        if enabled:
+            self.timer.start()
+            self.poll()
+        else:
+            self.timer.stop()
+
+    def poll(self):
+        if not self.timer.isActive():
+            return
+        world = QWebEngineScript.ScriptWorldId.ApplicationWorld.value
+        self.page.runJavaScript(r'''
+            (() => {
+                globalThis.infinanceReminder = null;
+                const route = document.querySelector('meta[name="infinance-desktop-reminder"]')?.content;
+                if (!route || !/^\/(?:w\/[a-f0-9]{32}\/)?agenda\/lembrete$/.test(route)) return;
+                fetch(route, {redirect: 'error', cache: 'no-store'})
+                    .then(response => response.ok ? response.json() : null)
+                    .then(value => { globalThis.infinanceReminder = value; })
+                    .catch(() => {});
+            })();
+        ''', world)
+        QTimer.singleShot(2500, lambda: self.page.runJavaScript(
+            'JSON.stringify(globalThis.infinanceReminder ?? null)', world, self.notify,
+        ))
+
+    def notify(self, payload):
+        if not self.timer.isActive() or not isinstance(payload, str) or not payload:
+            return
+        try:
+            reminder = json.loads(payload)
+        except ValueError:
+            return
+        if not isinstance(reminder, dict) or reminder.get('pending') is not True:
+            return
+        user, scope = reminder.get('user'), reminder.get('scope')
+        if not isinstance(user, int) or user <= 0 or not isinstance(scope, str) or len(scope) != 32:
+            return
+        today = date.today().isoformat()
+        if self.settings.value('reminders/day', '') != today:
+            self.settings.setValue('reminders/day', today)
+            self.settings.remove('reminders/notified')
+        notified = self.settings.value('reminders/notified', [], type=list)
+        key = f'{user}:{scope}'
+        if key not in notified:
+            self.settings.setValue('reminders/notified', [*notified, key])
+            self.tray.showMessage('INFinance', 'Há vencimentos que precisam de atenção. Confira a agenda no aplicativo.')
+
+
 def main():
     if sys.platform == 'win32':
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('INformigados.INFinance')
@@ -61,7 +142,7 @@ def main():
             QMessageBox.information(None, 'INFinance', 'O INFinance já está aberto para esta base de dados.')
         return 1
 
-    app.config.update(TRUSTED_HOSTS=['127.0.0.1'], ALLOW_LOCAL_SETUP=True)
+    app.config.update(TRUSTED_HOSTS=['127.0.0.1'], ALLOW_LOCAL_SETUP=True, INFINANCE_DESKTOP=True)
     server = create_server(app, host='127.0.0.1', port=0, threads=4, clear_untrusted_proxy_headers=True)
     server_thread = Thread(target=server.run, name='INFinance HTTP', daemon=True)
     server_thread.start()
@@ -78,6 +159,7 @@ def main():
     profile.downloadRequested.connect(lambda download: save_download(download, window))
     view.setPage(page)
     window.setCentralWidget(view)
+    reminders = DesktopReminders(page, window, DATA_DIR) if not smoke_test else None
     window.show()
 
     if smoke_test:
@@ -96,6 +178,8 @@ def main():
     try:
         return application.exec()
     finally:
+        if reminders is not None:
+            reminders.timer.stop()
         server.task_dispatcher.shutdown()
         server.close()
         server_thread.join(timeout=2)

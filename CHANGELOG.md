@@ -2,6 +2,16 @@
 
 ## 1.1.0 em desenvolvimento
 
+### Backup, acessibilidade e planejamento
+
+- Backup criptografado da instalação completa e restauração com autenticação, em arquivo separado por senha.
+- Lembretes opcionais de vencimento na bandeja enquanto o aplicativo desktop estiver aberto.
+- Temas claro e escuro por conta e atalho de teclado para o conteúdo.
+- Simulação de receitas por anexo e início de atividade para cenários ordinários de 2026.
+- Comparação de quitação por parcelas mínimas, avalanche e bola de neve, com impacto no caixa mensal.
+- Recorrências com frequência configurável e renovação automática de vencimentos.
+- Contratos vinculados ao cadastro de clientes, com preservação do nome histórico e contagem de propostas ativadas. A migração v8 acrescenta os vínculos, as regras de recorrência e a preferência de tema.
+
 ### Controle fiscal, recuperação e operação local
 
 - Controle mensal de DAS por espaço com previsão, apuração informada, retificações e baixas. Um único compromisso por competência acompanha o valor confirmado.

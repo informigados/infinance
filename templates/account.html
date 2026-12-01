@@ -13,5 +13,20 @@
     <button type="submit" class="if-btn if-btn-primary">Salvar e gerar código</button>
   </form>
   <p class="mt-5 text-sm"><a href="{{ url_for('change_password') }}" class="underline text-emerald-300">Alterar senha</a></p>
+  <section class="mt-6 border-t border-slate-800 pt-5">
+    <h2 class="text-lg font-semibold">Aparência</h2>
+    <form method="post" class="mt-3 flex flex-wrap items-end gap-3">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="theme">
+      <div>
+        <label for="account-theme" class="block text-sm mb-2">Tema da interface</label>
+        <select id="account-theme" name="theme" class="rounded-xl bg-slate-950 border border-slate-700 px-4 py-2">
+          <option value="dark" {{ 'selected' if user.theme == 'dark' else '' }}>Escuro</option>
+          <option value="light" {{ 'selected' if user.theme == 'light' else '' }}>Claro</option>
+        </select>
+      </div>
+      <button type="submit" class="if-btn if-btn-secondary">Salvar tema</button>
+    </form>
+  </section>
 </section>
 {% endblock %}

@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Estratégias de quitação · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('planning', scenario='debt') }}">Voltar ao planejamento</a>
+  <h1 class="if-form-title">Estratégias de quitação</h1>
+  <p class="if-form-subtitle">Compare as parcelas mínimas, a avalanche de juros e a bola de neve. Use saldos, taxas mensais e parcelas fornecidos pelo credor. As simulações presumem juros fixos e pagamento no fim do mês, sem multas, descontos ou tarifas.</p>
+  <form method="post" class="if-form space-y-5 rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="grid sm:grid-cols-2 gap-3">
+      <div><label for="strategy-cash" class="block text-sm mb-2">Caixa mensal que pode destinar a dívidas em reais</label>
+        <input id="strategy-cash" name="monthly_cash" value="{{ monthly_cash }}" type="number" min="0" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+      <div><label for="strategy-extra" class="block text-sm mb-2">Aporte mensal além das parcelas mínimas em reais</label>
+        <input id="strategy-extra" name="extra" value="{{ extra }}" type="number" min="0" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+    </div>
+    <p class="text-sm text-slate-300">Preencha de duas a oito dívidas. Deixe em branco os grupos que não usar.</p>
+    {% for debt in rows %}
+    {% set index = loop.index %}
+    {% if index == 3 %}
+    <details class="space-y-4" {{ 'open' if rows[2:] | selectattr('balance') | list or rows[2:] | selectattr('rate') | list or rows[2:] | selectattr('minimum') | list else '' }}>
+      <summary class="cursor-pointer text-emerald-300">Adicionar outras dívidas</summary>
+    {% endif %}
+    <fieldset>
+      <legend class="font-semibold mb-2">Dívida {{ index }}</legend>
+      <div class="grid sm:grid-cols-3 gap-3">
+        {% for field, label in [('balance', 'Saldo em reais'), ('minimum', 'Parcela mínima em reais'), ('rate', 'Juros ao mês em %')] %}
+        <div><label for="{{ field }}-{{ index }}" class="block text-sm mb-2">{{ label }}</label>
+          <input id="{{ field }}-{{ index }}" name="{{ field }}_{{ index }}" value="{{ debt[field] }}" type="number" min="0" step="0.01" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% if loop.last %}</details>{% endif %}
+    {% endfor %}
+    <button type="submit" class="if-btn if-btn-primary">Comparar estratégias</button>
+  </form>
+  {% if error %}
+  <p role="alert" class="text-rose-300">{{ error }}</p>
+  {% elif result %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+    <h2 class="text-lg font-semibold">Comparação estimada</h2>
+    <p>Orçamento mensal do cenário com aporte de {{ result.budget|currency }}. {% if result.cash_after < 0 %}Faltariam {{ (-result.cash_after)|currency }} no caixa informado.{% else %}Sobrariam {{ result.cash_after|currency }} no caixa informado.{% endif %}</p>
+    <dl class="space-y-3">
+      {% for key, title in [('minimum', 'Parcelas mínimas'), ('avalanche', 'Avalanche, maior taxa primeiro'), ('snowball', 'Bola de neve, menor saldo primeiro')] %}
+      <div><dt class="font-semibold">{{ title }}</dt><dd>
+        {% set scenario = result[key] %}
+        {% if scenario %}{{ scenario.months }} mês(es) · {{ scenario.paid|currency }} pagos · {{ scenario.interest|currency }} de juros
+        {% else %}Sem quitação no limite de até 600 meses da simulação.{% endif %}
+      </dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

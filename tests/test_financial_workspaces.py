@@ -17,7 +17,8 @@ import app as finance
 from core.commitments import plus_months
 from core.cards import first_invoice_month
 from core.database_backup import backup_installation
-from core.planning import compare_debt_payment, project_investment
+from core.encrypted_backup import create_encrypted_backup, restore_encrypted_backup
+from core.planning import compare_debt_payment, compare_debt_strategies, project_investment
 from core.statement_import import parse_ofx
 from werkzeug.security import generate_password_hash
 
@@ -125,6 +126,53 @@ class FinancialWorkspaces(unittest.TestCase):
                 backup_installation(backup, missing)
             self.assertFalse(missing.exists())
 
+    def test_encrypted_backup_authenticates_and_restores_private_spaces(self):
+        root = self.space('Protegido no backup', 'PF')
+        self.post(self.admin, root + '/expenses', description='Despesa de backup', amount='120')
+        password = 'Senha de backup fictícia'
+        with TemporaryDirectory(prefix='infinance-crypto-test-') as directory:
+            archive = Path(directory) / 'example.ifbackup'
+            restore = Path(directory) / 'restore'
+            create_encrypted_backup(self.database.parent, archive, password)
+            contents = archive.read_bytes()
+            self.assertNotIn(b'SQLite format', contents)
+            self.assertNotIn(b'Despesa de backup', contents)
+            with self.assertRaisesRegex(ValueError, 'Senha incorreta'):
+                restore_encrypted_backup(archive, restore, password + 'x')
+            self.assertFalse(restore.exists())
+            archive.write_bytes(contents[:-1] + bytes([contents[-1] ^ 1]))
+            with self.assertRaisesRegex(ValueError, 'arquivo de backup alterado'):
+                restore_encrypted_backup(archive, restore, password)
+            self.assertFalse(restore.exists())
+            archive.write_bytes(contents)
+            restore_encrypted_backup(archive, restore, password)
+            with patch.dict(finance.app.config, DATABASE=str(restore / 'infinance.db')):
+                self.assertIn('Despesa de backup', self.admin.get(root + '/expenses').get_data(as_text=True))
+            with self.assertRaises(FileExistsError):
+                restore_encrypted_backup(archive, restore, password)
+
+    def test_profile_theme_and_desktop_reminder_respect_identity_and_scope(self):
+        private = self.space('Agenda usada no desktop', 'PJ')
+        route = private + '/agenda/lembrete'
+        self.assertEqual(self.admin.get(route).status_code, 404)
+        with patch.dict(finance.app.config, INFINANCE_DESKTOP=True):
+            self.assertEqual(self.viewer.get(route).status_code, 404)
+            self.assertFalse(self.admin.get(route).json['pending'])
+        self.post(self.admin, private + '/compromissos', label='Vencimento de teste', kind='payable',
+                  nature='operational', category='outros', competence=self.today, due_on=self.today,
+                  amount='100', installments='1', request_id=uuid4().hex)
+        with patch.dict(finance.app.config, INFINANCE_DESKTOP=True):
+            self.assertIn(route, self.admin.get(private + '/agenda').get_data(as_text=True))
+            self.assertNotIn('infinance-desktop-reminder', self.admin.get('/about').get_data(as_text=True))
+            payload = self.admin.get(route).json
+            self.assertTrue(payload['pending'])
+            self.assertEqual(set(payload), {'pending', 'scope', 'user'})
+            self.assertNotEqual(self.admin.get('/agenda/lembrete').json['scope'], payload['scope'])
+            self.assertFalse(self.admin.get('/agenda/lembrete').json['pending'])
+        self.post(self.viewer, '/account', action='theme', theme='light')
+        self.assertIn('data-theme="light"', self.viewer.get('/').get_data(as_text=True))
+        self.assertIn('data-theme="dark"', self.admin.get('/').get_data(as_text=True))
+
     def test_das_keeps_a_single_commitment_with_estimates_payments_and_rectifications(self):
         root = self.space('DAS comercial', 'PJ')
         route = root + '/das/controle'
@@ -161,6 +209,62 @@ class FinancialWorkspaces(unittest.TestCase):
         with self.open_space_database(root) as db:
             row, = finance.commitment_store.rows_for(db, pending_only=True)
             self.assertEqual((row['id'], row['remaining_cents']), (1, 7500))
+
+    def test_grouped_das_uses_startup_turnover_and_non_annualized_factor_r(self):
+        fields = dict(competence='2026-04', started_on='2026-04', payroll='2800', revenue_III_V='7000',
+                      revenue_I='3000')
+        page = self.post(self.viewer, '/das/receitas', **fields).get_data(as_text=True)
+        for expected in ('DAS estimado de R$ 540,00', 'R$ 120.000,00', '28,00%', 'Anexo III'):
+            self.assertIn(expected, page)
+        changed = {**fields, 'started_on': '2026-03', 'gross_history': '20000', 'payroll': '5598'}
+        page = self.post(self.viewer, '/das/receitas', **changed).get_data(as_text=True)
+        for expected in ('R$ 240.000,00', '27,99%', 'Anexo V'):
+            self.assertIn(expected, page)
+        out_of_scope = self.post(self.viewer, '/das/receitas', **{**fields, 'competence': '2027-04'})
+        self.assertIn('Informe uma competência de 2026.', out_of_scope.get_data(as_text=True))
+
+    def test_debt_strategies_compare_the_same_budget_and_report_liquidity_gap(self):
+        page = self.post(self.viewer, '/planning/dividas', extra='100', monthly_cash='250',
+                         balance_1='1000', minimum_1='100', rate_1='5',
+                         balance_2='300', minimum_2='70', rate_2='1').get_data(as_text=True)
+        self.assertIn('Faltariam R$ 20,00', page)
+        self.assertIn('Avalanche, maior taxa primeiro', page)
+        self.assertIn('Bola de neve, menor saldo primeiro', page)
+        debts = [
+            {'balance': Decimal('1000'), 'minimum': Decimal('100'), 'rate': Decimal('5')},
+            {'balance': Decimal('300'), 'minimum': Decimal('70'), 'rate': Decimal('1')},
+        ]
+        result = compare_debt_strategies(debts, Decimal('100'), Decimal('250'))
+        self.assertLess(result['avalanche']['interest'], result['snowball']['interest'])
+        self.assertLess(result['snowball']['months'], result['minimum']['months'])
+
+    def test_recurring_commitments_refresh_projection_and_keep_paid_items_on_stop(self):
+        root = self.space('Operação recorrente', 'PJ')
+        route = root + '/compromissos/recorrencias'
+        start = date.today() + timedelta(days=1)
+        month_end = plus_months(start.replace(day=1), 1) - timedelta(days=1)
+        first = month_end.isoformat()
+        self.post(self.admin, root + '/contas', action='account', name='Conta', kind='bank',
+                  opening='1000', opened_on=self.today)
+        fields = dict(label='Plano mensal', kind='payable', category='outros', interval='1',
+                      amount='100', first_due_on=first, request_id=uuid4().hex)
+        for _ in range(2):
+            self.post(self.admin, route, **fields)
+            self.assertIn('Plano mensal', self.admin.get(route).get_data(as_text=True))
+        self.assertEqual(self.viewer.get(route).status_code, 404)
+        with self.open_space_database(root) as db:
+            dates = [row[0] for row in db.execute('SELECT due_on FROM commitments ORDER BY due_on')]
+            self.assertEqual(dates[:3], [plus_months(month_end, i).isoformat() for i in range(3)])
+            original_count = len(dates)
+            finance.recurrences.advance(db, plus_months(date.today(), 2))
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM commitments').fetchone()[0], original_count + 2)
+        self.post(self.admin, root + '/compromissos/1', cash_account_id='1', paid_on=self.today,
+                  amount='10', request_id=uuid4().hex)
+        self.post(self.admin, route + '/1/encerrar')
+        with self.open_space_database(root) as db:
+            row, = finance.commitment_store.rows_for(db, pending_only=True)
+            self.assertEqual((row['id'], row['remaining_cents']), (1, 9000))
+        self.assertIn('Encerrada em', self.admin.get(route).get_data(as_text=True))
 
     def test_renegotiation_atomically_replaces_only_selected_unpaid_debt_installments(self):
         root = self.space('Renegociação de teste', 'PF')
@@ -429,6 +533,20 @@ class FinancialWorkspaces(unittest.TestCase):
         report = self.admin.get(root + '/export/monthly.csv').get_data(as_text=True)
         self.assertIn('Recebimentos operacionais,50.0', report)
 
+    def test_contract_links_to_client_and_preserves_name_on_deletion(self):
+        root = self.space('Contratos vinculados', 'PJ')
+        self.post(self.admin, root + '/clients', name='Cliente cadastrado', person_type='PJ')
+        route = root + '/contratos'
+        self.post(self.admin, route, name='Contrato fictício', client_id='1',
+                  months='1', price='300', due_on=self.today, request_id=uuid4().hex)
+        self.assertIn('Abrir cliente cadastrado', self.admin.get(route + '/1').get_data(as_text=True))
+        self.post(self.admin, route + '/1', action='activate')
+        self.assertIn('1 de 1 propostas iniciais', self.admin.get(route).get_data(as_text=True))
+        self.post(self.admin, root + '/clients/1/delete')
+        content = self.admin.get(route + '/1').get_data(as_text=True)
+        self.assertIn('Cliente cadastrado', content)
+        self.assertNotIn('Abrir cliente cadastrado', content)
+
     def test_contract_adjustment_and_renewal_preserve_prior_receivables(self):
         root = self.space('Revisão comercial', 'PJ')
         contracts = root + '/contratos'
@@ -482,11 +600,15 @@ class FinancialWorkspaces(unittest.TestCase):
         self.post(self.admin, root + '/contratos', name='Contrato legado', client='Cliente',
                   months='1', price='100', due_on=self.today, request_id=uuid4().hex)
         with self.open_space_database(root) as db, db:
-            for table in ('das_revisions', 'das_periods', 'debt_agreements'):
+            for table in ('das_revisions', 'das_periods', 'debt_agreements', 'recurrence_rules'):
                 db.execute(f'DROP TABLE {table}')
+            db.execute('DROP INDEX idx_contract_client')
+            db.execute('ALTER TABLE commercial_contracts DROP COLUMN client_id')
+            db.execute('ALTER TABLE users DROP COLUMN theme')
             db.execute('PRAGMA user_version = 6')
         self.assertIn('Contrato legado', self.admin.get(root + '/contratos/1').get_data(as_text=True))
         self.assertEqual(self.admin.get(root + '/das/controle').status_code, 200)
+        self.assertEqual(self.admin.get(root + '/compromissos/recorrencias').status_code, 200)
         workspace_id = root.rsplit('/', 1)[-1]
         backup, = (self.database.parent / 'espacos').glob(f'{workspace_id}-pre-v{finance.SCHEMA_VERSION}-*.db')
         with closing(sqlite3.connect(backup)) as db:

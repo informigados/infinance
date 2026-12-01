@@ -66,8 +66,9 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - Espaços PF e PJ separados por titular, com acesso de leitura ou operação por espaço.
 - Contas bancárias, dinheiro e reservas com saldo inicial, transferências e estornos.
 - Cartões com fechamento, compras parceladas e baixa de fatura. Compromissos com recorrência mensal, liquidação parcial e projeção de caixa.
+- Recorrências com frequência configurável, renovação automática da previsão e encerramento com preservação das baixas.
 - Orçamento mensal por categoria, conciliação de CSV e OFX, metas de reserva e avaliações de patrimônio.
-- Propostas com ativação de contratos, cronograma de recebíveis, reajustes por vigência, renovações vinculadas e comparação entre contratado e recebido.
+- Propostas, contratos vinculados a clientes, cronograma de recebíveis, reajustes por vigência, renovações e comparação entre contratado e recebido.
 - Cadastro de dívidas com credor, CET informado, cotação de quitação e cronograma de principal e encargos.
 - Registro de renegociações já acordadas, com histórico e substituição de vencimentos selecionados no caixa projetado.
 - Alertas locais com acompanhamento e histórico, agenda de vencimentos e lembretes exportáveis em ICS.
@@ -80,7 +81,9 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - **Simulador** de entrada fiscal.
 - **Planejamento** com simulações de recuperação financeira e preço de serviço.
 - Simulações de antecipação de dívida e investimento com premissas informadas pelo usuário.
+- Comparação de parcelas mínimas, avalanche e bola de neve no mesmo cenário de caixa.
 - **DAS/Fator R avançado** com cenários por anexos.
+- Simulação por anexo de receitas ordinárias do mercado interno, com proporcionalização no início de atividade para competências de 2026.
 - **Controle de DAS** com previsão gerencial, valores apurados, revisões e baixas por competência. A apuração e a emissão oficiais são feitas no PGDAS-D. [Portal do Simples Nacional](https://www8.receita.fazenda.gov.br/SimplesNacional/aplicacoes.aspx?id=13)
 - **Autenticação com RBAC básico** (`admin`, `operator`, `viewer`) e gestão de usuários.
 - Cadastro com e-mail, nome de usuário e senha própria, aprovação de novos usuários e recuperação offline.
@@ -88,6 +91,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 ### Interface e UX
 
 - Layout responsivo (desktop, tablet e mobile).
+- Tema claro ou escuro em **Minha conta → Aparência**, salvo por conta. O primeiro foco de teclado oferece um atalho para o conteúdo.
 - Navegação por abas com estado ativo.
 - Menu mobile com botão de ícone (hambúrguer/fechar).
 - Favicon e identidade visual do sistema.
@@ -288,6 +292,13 @@ python scripts/backup_database.py --installation "C:\origem\INFinance" "C:\backu
 
 Para restaurar, use o mesmo comando com o backup como origem e abra o aplicativo apontando `INFINANCE_DATA_DIR` para o diretório restaurado. Para voltar à versão anterior depois de uma migração, use o backup completo feito antes de abrir a versão nova. Guarde o backup em local privado e preserve a base atual para recuperar lançamentos posteriores. Os arquivos da cópia usam o formato SQLite original.
 
+Para guardar a cópia em um único arquivo protegido por senha, use os comandos abaixo no terminal com as dependências instaladas. A restauração autentica toda a cópia antes de criar o diretório final. Guarde a senha separadamente, pois ela é necessária para restaurar. Durante a operação, o sistema usa arquivos temporários locais. O arquivo final usa AES-256-GCM com chave derivada por scrypt. [Criptografia autenticada](https://cryptography.io/en/stable/hazmat/primitives/symmetric-encryption/)
+
+```powershell
+python scripts/backup_database.py --encrypt "C:\origem\INFinance" "C:\backups\INFinance.ifbackup"
+python scripts/backup_database.py --decrypt "C:\backups\INFinance.ifbackup" "C:\dados\INFinance-restaurado"
+```
+
 Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [CHANGELOG.md](CHANGELOG.md).
 
 ### Operação dos espaços financeiros
@@ -295,6 +306,7 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Abra **Espaços financeiros** para criar espaços de pessoa física ou jurídica. A **Área compartilhada** preserva os registros e os perfis que já existiam na instalação. Um espaço novo começa vazio. Seu titular concede ou retira acesso em **Acessos**. Cadastros, painel, relatórios e exportações usam o espaço selecionado na URL.
 - Em **Contas**, informe o saldo inicial e a data a partir da qual quer acompanhar os movimentos. Vincule as entradas recebidas e despesas já pagas às contas, sem relançar saldos que já estavam incluídos no valor inicial. Transferências dentro de um espaço só movem o saldo. Em **Saldos consolidados**, o titular consegue registrar transferências entre seus próprios espaços com natureza e referência.
 - Registre uma parcela ou previsão em **Compromissos**. Uma liquidação pode ser parcial e precisa indicar a conta. Use **Cartões** para registrar compras e baixar a fatura. Registre o mesmo pagamento uma vez, pela fatura ou pelo compromisso correspondente. **Contas** mostra os saldos registrados, **Compromissos** projeta valores em aberto e o **Relatório mensal** apresenta o resultado operacional legado e um quadro separado do caixa vinculado a contas.
+- Em **Compromissos → Gerenciar recorrências**, informe o primeiro vencimento, o valor e a frequência. Quando você consulta a agenda, a previsão ou o painel, a regra preenche a janela de 12 meses. Encerrar uma regra cancela os vencimentos futuros sem histórico de baixa.
 - Em **Orçamento**, compare o limite com despesas registradas e pagamentos operacionais da categoria. Em **Conciliação bancária**, use um CSV UTF-8 com referência estável por linha, data, descrição e valor com sinal, ou um OFX de uma única conta em BRL. Confira o lote e associe os movimentos de mesma data e valor. O OFX usa a referência bancária FITID para deduplicar. Importar ou retirar o lote altera só a conciliação. [Especificações OFX](https://financialdataexchange.org/about-fdx/ofx-work-group/)
 - Em **Contratos**, ative uma proposta aceita para gerar os recebíveis. Use **Reajustar recebíveis** para informar o novo valor e a vigência a partir de hoje. O reajuste preserva os recebíveis anteriores à vigência, os cancelados e todos os que têm histórico de pagamento. **Preparar renovação** cria uma proposta vinculada com primeiro vencimento depois do último do contrato anterior. Ative essa proposta quando for aceita. Ao encerrar um contrato, os recebíveis futuros sem baixa ativa saem da projeção.
 - Em **Dívidas**, mantenha a cotação do credor separada da soma dos vencimentos. Para registrar um acordo confirmado, selecione os vencimentos substituídos e informe os valores por parcela para principal e encargos. Vencimentos com histórico de baixa ficam preservados.
@@ -302,8 +314,9 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Em **DAS/Fator R → Controle de DAS**, registre a previsão e depois informe o valor apurado, o vencimento e a referência. Registre o pagamento no compromisso vinculado e use o mesmo cadastro para retificar o total. Se já registrou um pagamento antigo em Despesas ou em outro compromisso, confira o lançamento existente antes de dar uma nova baixa.
 - Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido, concentração dos recebimentos registrados e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta.
 - Em **Agenda de vencimentos**, consulte o mês ou baixe um arquivo ICS dos compromissos em aberto. O arquivo inclui lembretes para um dia antes. Importe-o em um calendário compatível para receber os lembretes. O arquivo é uma cópia do mês selecionado. Mudanças feitas depois no INFinance exigem uma nova exportação e conferência no calendário. [Padrão iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
+- No aplicativo desktop, ative os lembretes no menu **Notificações** se o sistema tiver suporte a avisos na bandeja. Enquanto o aplicativo estiver aberto e autenticado, ele consulta o espaço exibido e avisa uma vez por dia sobre compromissos pendentes vencidos ou com vencimento até amanhã. O aviso fica genérico para preservar os dados.
 
-A migração v7 acrescenta as tabelas de DAS e renegociação. Bases anteriores à v6 também recebem o histórico de reajustes e os vínculos de renovação. Bases anteriores à v5 recebem o histórico de alertas e os identificadores da agenda. Bases anteriores à v4 passam pela conversão de entradas e despesas legadas em centavos. A migração guarda uma cópia anterior como `infinance-pre-v7-*.db` para a base principal e usa o identificador do espaço nas cópias dos espaços privados. Para restaurar toda a instalação, use um backup completo da mesma data para preservar permissões e transferências entre espaços.
+A migração v8 acrescenta a preferência de tema, as regras de recorrência e o vínculo entre contratos e clientes. Bases anteriores à v7 também recebem as tabelas de DAS e renegociação. Bases anteriores à v6 recebem o histórico de reajustes e os vínculos de renovação. Bases anteriores à v5 recebem o histórico de alertas e os identificadores da agenda. Bases anteriores à v4 passam pela conversão de entradas e despesas legadas em centavos. A migração guarda uma cópia anterior como `infinance-pre-v8-*.db` para a base principal e usa o identificador do espaço nas cópias privadas. Para restaurar toda a instalação, use um backup completo da mesma data para preservar permissões e transferências entre espaços.
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions

@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Simulação de receitas por anexo · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-4xl mx-auto space-y-5">
+  <a class="text-emerald-300 underline" href="{{ url_for('das_advanced') }}">Voltar ao DAS/Fator R</a>
+  <h1 class="if-form-title">Simulação de receitas por anexo</h1>
+  <p class="if-form-subtitle">Estime o DAS de {{ rule_year }} por competência para receitas ordinárias do mercado interno. Informe a classificação conferida com a contabilidade e use o PGDAS-D para a apuração oficial.</p>
+  <p class="text-sm text-slate-300">A estimativa cobre os anexos I a V e o Fator R. Exportações, retenções, substituição tributária, regimes especiais e regras posteriores a {{ rule_year }} exigem cálculo próprio. <a href="{{ official_manual }}" target="_blank" rel="noopener noreferrer" class="text-emerald-300 underline">Manual do PGDAS-D</a></p>
+  <form method="post" class="if-form space-y-5 rounded-2xl bg-slate-900 border border-slate-800 p-5">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div><label for="grouped-period" class="block text-sm mb-2">Competência</label>
+        <input id="grouped-period" type="month" name="competence" min="{{ rule_year }}-01" max="{{ rule_year }}-12" value="{{ fields.competence }}" required class="rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+      <div><label for="grouped-start" class="block text-sm mb-2">Mês de início de atividade (opcional)</label>
+        <input id="grouped-start" type="month" name="started_on" value="{{ fields.started_on }}" class="rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+      <div><label for="grouped-gross" class="block text-sm mb-2">Receita bruta acumulada anterior em reais</label>
+        <input id="grouped-gross" type="number" name="gross_history" min="0" step="0.01" value="{{ fields.gross_history }}" aria-describedby="gross-help" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2">
+        <p id="gross-help" class="text-sm mt-2 text-slate-300">Some os 12 meses anteriores ou os meses já em atividade. No primeiro mês, deixe em branco.</p></div>
+      <div><label for="grouped-payroll" class="block text-sm mb-2">Folha elegível e encargos em reais</label>
+        <input id="grouped-payroll" type="number" min="0" step="0.01" name="payroll" value="{{ fields.payroll }}" required aria-describedby="payroll-help" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2">
+        <p id="payroll-help" class="text-sm mt-2 text-slate-300">Use o mesmo período da receita acumulada. No primeiro mês, informe a folha da própria competência.</p></div>
+    </div>
+    <fieldset>
+      <legend class="font-semibold mb-3">Receita da competência por classificação</legend>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {% for key, amount in amounts.items() %}
+        <div><label for="grouped-{{ key }}" class="block text-sm mb-2">{{ ANNEX_OPTIONS[key] }}</label>
+          <input id="grouped-{{ key }}" name="revenue_{{ key }}" type="number" min="0" step="0.01" value="{{ amount }}" placeholder="0,00" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
+      {% endfor %}
+      </div>
+    </fieldset>
+    <button type="submit" class="if-btn if-btn-primary">Calcular estimativa</button>
+  </form>
+  {% if error %}
+  <p role="alert" class="text-rose-300">{{ error }}</p>
+  {% elif result %}
+  <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+    <h2 class="text-lg font-semibold">DAS estimado de {{ result.total|currency }}</h2>
+    <p>Receita da competência de {{ result.gross|currency }} · Base de alíquota de {{ result.base|currency }} · Fator R de {{ result.factor_r|percent }}</p>
+    <p class="text-sm text-slate-300">{% if result.history_months == 0 %}Primeiro mês de atividade. Base da alíquota = receita da competência × 12.{% elif result.history_months < 12 %}Base proporcional = receita acumulada × 12 ÷ {{ result.history_months }} mês(es) em atividade. O Fator R usa os valores do histórico antes da proporcionalização.{% else %}Base da alíquota = receita dos 12 meses anteriores.{% endif %}</p>
+    <ul class="space-y-2">
+      {% for line in result.lines %}
+      <li>Anexo {{ line.annex }} · {{ line.monthly_revenue|currency }} × {{ line.effective_rate|percent }} = {{ line.estimated_das|currency }}</li>
+      {% else %}<li>Receita zero informada para a competência.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

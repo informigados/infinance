@@ -2,7 +2,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
-from flask import Response, abort, flash, redirect, render_template, request, url_for
+from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
 
 from core.cash import category_spending
 from core.commitments import KINDS, forecast_cents, rows_for
@@ -220,6 +220,16 @@ def register_routes(app, get_db, current_user, categories, parse_month, month_ra
             'financial_calendar.html', rows=calendar_rows(get_db(), month, month_range, include_all=include_all),
             month=month, include_all=include_all, kinds=KINDS,
         )
+
+    @app.get('/agenda/lembrete')
+    def desktop_reminder():
+        if not current_app.config['INFINANCE_DESKTOP']:
+            abort(404)
+        db = get_db()
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        count = sum(row['due_on'] <= tomorrow for row in rows_for(db, pending_only=True))
+        scope = db.execute('SELECT uid FROM calendar_identity WHERE singleton = 1').fetchone()['uid']
+        return {'pending': count > 0, 'scope': scope, 'user': current_user()['id']}
 
     @app.get('/agenda.ics')
     def export_financial_calendar():

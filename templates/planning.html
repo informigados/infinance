@@ -7,6 +7,7 @@
     <a href="{{ url_for('planning', scenario='recovery') }}" class="if-btn {{ 'if-btn-primary' if selected == 'recovery' else 'if-btn-secondary' }}" {% if selected == 'recovery' %}aria-current="page"{% endif %}>Recuperação financeira</a>
     <a href="{{ url_for('planning', scenario='pricing') }}" class="if-btn {{ 'if-btn-primary' if selected == 'pricing' else 'if-btn-secondary' }}" {% if selected == 'pricing' %}aria-current="page"{% endif %}>Precificação</a>
     <a href="{{ url_for('planning', scenario='debt') }}" class="if-btn {{ 'if-btn-primary' if selected == 'debt' else 'if-btn-secondary' }}" {% if selected == 'debt' %}aria-current="page"{% endif %}>Antecipação de dívida</a>
+    <a href="{{ url_for('debt_strategies') }}" class="if-btn if-btn-secondary">Estratégias de quitação</a>
     <a href="{{ url_for('planning', scenario='investment') }}" class="if-btn {{ 'if-btn-primary' if selected == 'investment' else 'if-btn-secondary' }}" {% if selected == 'investment' %}aria-current="page"{% endif %}>Investimento</a>
   </nav>
   <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">

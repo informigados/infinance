@@ -4,7 +4,22 @@
 <section class="max-w-3xl mx-auto space-y-5">
   <a class="text-emerald-300 underline" href="{{ url_for('contracts') }}">Voltar aos contratos</a>
   <h1 class="if-form-title">{{ contract.name }}</h1>
-  <p>{{ contract.client_name }} · {{ {'proposal': 'Proposta', 'active': 'Ativado', 'ended': 'Encerrado'}[contract.state] }}</p>
+  <p class="break-words">{{ contract.client_name }} · {{ {'proposal': 'Proposta', 'active': 'Ativado', 'ended': 'Encerrado'}[contract.state] }}</p>
+  {% if contract.client_id %}
+  <p><a class="text-emerald-300 underline" href="{{ url_for('edit_client', client_id=contract.client_id) }}">Abrir cliente cadastrado</a></p>
+  {% endif %}
+  {% if can_write and clients %}
+  <form method="post" class="flex flex-wrap items-end gap-3">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="client">
+    <div class="min-w-0 flex-1"><label for="detail-client" class="block text-sm mb-2">Vínculo com cadastro de clientes</label>
+      <select id="detail-client" name="client_id" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2">
+        <option value="">Sem cliente vinculado</option>
+        {% for client in clients %}<option value="{{ client.id }}" {{ 'selected' if contract.client_id == client.id else '' }}>{{ client.name }}</option>{% endfor %}
+      </select></div>
+    <button type="submit" class="if-btn if-btn-secondary">Salvar vínculo</button>
+  </form>
+  {% endif %}
   {% if contract.scope %}<p class="text-slate-300">{{ contract.scope }}</p>{% endif %}
   <p class="text-sm text-slate-400">Valor original por vencimento de {{ contract.monthly_cents|reais|currency }} · {{ contract.months }} vencimento(s) a partir de {{ contract.first_due_on }}</p>
   {% if previous %}

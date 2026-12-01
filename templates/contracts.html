@@ -17,6 +17,9 @@
       <dt>Recebido no mês</dt><dd class="text-xl font-semibold">{{ received|reais|currency }}</dd>
     </div>
   </dl>
+  {% if issued %}
+  <p class="text-sm text-slate-300">{{ activated }} de {{ issued }} propostas iniciais foram ativadas no histórico do espaço. A contagem inclui propostas em aberto e exclui renovações.</p>
+  {% endif %}
   <ul class="space-y-3">
     {% for item in entries %}
     <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
@@ -32,7 +35,14 @@
     <form method="post" class="if-form space-y-4">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="request_id" value="{{ request_id }}">
       {{ field('name', 'Nome da proposta', maxlength=80) }}
-      {{ field('client', 'Nome do cliente', maxlength=100) }}
+      {% if clients %}
+      <div><label for="contract-client" class="block text-sm mb-2">Cliente cadastrado</label>
+        <select id="contract-client" name="client_id" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">
+          <option value="">Informar outro cliente</option>
+          {% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}
+        </select></div>
+      {% endif %}
+      {{ field('client', 'Nome do cliente', maxlength=100, required=not clients) }}
       <div><label for="scope" class="block text-sm mb-2">Escopo (opcional)</label>
         <textarea id="scope" name="scope" maxlength="500" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></textarea></div>
       {{ field('due_on', 'Primeiro vencimento', 'date', value=today) }}

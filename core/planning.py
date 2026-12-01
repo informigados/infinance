@@ -78,3 +78,51 @@ def compare_debt_payment(balance, interest, installment, extra_payment, free_cas
         'cash_after': free_cash - extra_payment,
         'reserve_gap': max(minimum_reserve - (free_cash - extra_payment), Decimal(0)),
     }
+
+
+def compare_debt_strategies(debts, extra, monthly_cash):
+    """Simulate minimum payments and two ways to redistribute the same budget."""
+    required = sum(debt['minimum'] for debt in debts)
+    budget = required + extra
+    if not 2 <= len(debts) <= 8 or any(
+        debt['balance'] <= 0 or debt['minimum'] <= 0 or not 0 <= debt['rate'] <= 100 for debt in debts
+    ):
+        raise ValueError('Preencha de 2 a 8 dívidas com saldo e parcela positivos e juros mensais entre 0% e 100%.')
+
+    def simulate(strategy):
+        balances = [debt['balance'] for debt in debts]
+        paid = Decimal(0)
+        total_interest = Decimal(0)
+        for month in range(1, 601):
+            interest = [(balance * debt['rate'] / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+                        for balance, debt in zip(balances, debts)]
+            balances = [balance + charge for balance, charge in zip(balances, interest)]
+            total_interest += sum(interest)
+            monthly_minimums = [min(balance, debt['minimum']) for balance, debt in zip(balances, debts)]
+            spent = sum(monthly_minimums)
+            balances = [balance - payment for balance, payment in zip(balances, monthly_minimums)]
+            if strategy:
+                remaining = budget - spent
+                if strategy == 'avalanche':
+                    order = sorted(range(len(debts)), key=lambda i: (-debts[i]['rate'], balances[i], i))
+                else:
+                    order = sorted(range(len(debts)), key=lambda i: (balances[i], -debts[i]['rate'], i))
+                for position in order:
+                    payment = min(remaining, balances[position])
+                    balances[position] -= payment
+                    remaining -= payment
+                    spent += payment
+            paid += spent
+            if not any(balances):
+                return {'months': month, 'paid': paid, 'interest': total_interest}
+            if max(balances) > Decimal('1e15'):
+                break
+        return None
+
+    return {
+        'minimum': simulate(None),
+        'avalanche': simulate('avalanche'),
+        'snowball': simulate('snowball'),
+        'budget': budget,
+        'cash_after': monthly_cash - budget,
+    }

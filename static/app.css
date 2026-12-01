@@ -26,7 +26,7 @@ tbody tr:hover {
 
 .if-form-subtitle {
   margin-top: 0.55rem;
-  color: #94a3b8;
+  color: rgb(var(--if-slate-400, 148 163 184));
   font-size: 1rem;
   max-width: 74ch;
 }
@@ -76,14 +76,14 @@ tbody tr:hover {
 }
 
 .if-btn-primary {
-  background: #059669;
-  border-color: #059669;
+  background: #047857;
+  border-color: #047857;
   color: #fff;
 }
 
 .if-btn-primary:hover {
-  background: #10b981;
-  border-color: #10b981;
+  background: #065f46;
+  border-color: #065f46;
 }
 
 .if-btn-secondary {
@@ -138,9 +138,79 @@ main :is(h1, h2, p, td, code) {
   overflow-wrap: anywhere;
 }
 
+.skip-link {
+  position: fixed;
+  z-index: 60;
+  top: 1rem;
+  left: 1rem;
+  transform: translateY(-200%);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  color: rgb(var(--if-slate-100, 241 245 249));
+  background: rgb(var(--if-slate-900, 15 23 42));
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
 :focus-visible {
-  outline: 2px solid #6ee7b7 !important;
+  outline: 2px solid rgb(var(--if-emerald-300, 110 231 183)) !important;
   outline-offset: 3px;
+}
+
+:root {
+  color-scheme: dark;
+  --if-slate-500: 151 166 185;
+  --if-emerald-600: 4 120 87;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --if-slate-50: 2 6 23;
+  --if-slate-100: 15 23 42;
+  --if-slate-200: 30 41 59;
+  --if-slate-300: 51 65 85;
+  --if-slate-400: 62 79 103;
+  --if-slate-500: 71 85 105;
+  --if-slate-600: 100 116 139;
+  --if-slate-700: 136 153 175;
+  --if-slate-800: 226 232 240;
+  --if-slate-900: 241 245 249;
+  --if-slate-950: 255 255 255;
+  --if-emerald-200: 6 78 59;
+  --if-emerald-300: 6 95 70;
+  --if-emerald-400: 6 95 70;
+  --if-emerald-500: 4 120 87;
+  --if-emerald-600: 6 95 70;
+  --if-emerald-800: 110 231 183;
+  --if-emerald-950: 209 250 229;
+  --if-rose-200: 136 19 55;
+  --if-rose-300: 159 18 57;
+  --if-rose-800: 253 164 175;
+  --if-rose-950: 255 228 230;
+  --if-amber-100: 90 48 8;
+  --if-amber-200: 113 63 18;
+  --if-amber-300: 120 53 15;
+  --if-violet-300: 91 33 182;
+}
+
+[data-theme="light"] .text-white:not(.bg-emerald-600) {
+  color: rgb(var(--if-slate-100));
+}
+
+[data-theme="light"] tbody tr:hover {
+  background: rgb(var(--if-slate-800) / 0.6);
+}
+
+[data-theme="light"] .if-btn-secondary {
+  background: #e2e8f0;
+  border-color: #64748b;
+  color: #1e293b;
+}
+
+[data-theme="light"] .if-btn-secondary:hover {
+  background: #cbd5e1;
 }
 
 @media (prefers-reduced-motion: reduce) {

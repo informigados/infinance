@@ -31,11 +31,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from core.access_control import VALID_ROLES, has_permission
 from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery_code_digest, valid_email, valid_password
 from core.database_backup import backup_database
-from core.planning import compare_debt_payment, parse_number, project_investment, recovery_scenario, service_price
+from core.planning import compare_debt_payment, compare_debt_strategies, parse_number, project_investment, recovery_scenario, service_price
 from core import workspaces as workspace_store
-from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, search, statement_import, tax_register
+from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, recurrences, search, statement_import, tax_register
 from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
-from core.fiscal import RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced
+from core.fiscal import PGDAS_MANUAL, RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced, simulate_grouped_das
 
 try:
     from openpyxl import Workbook
@@ -84,7 +84,7 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -126,10 +126,12 @@ POST_LOGIN_ENDPOINTS = {
     'expenses',
     'simulator',
     'das_advanced',
+    'das_grouped',
     'tax_register',
     'finance_search',
     'monthly_report',
     'planning',
+    'debt_strategies',
     'users',
     'workspaces',
     'workspace_transfers',
@@ -137,6 +139,7 @@ POST_LOGIN_ENDPOINTS = {
     'credit_cards',
     'expense_budget',
     'commitments',
+    'recurrence_list',
     'bank_statements',
     'assets',
     'contracts',
@@ -155,7 +158,7 @@ ADMIN_ENDPOINTS = {
 
 WRITE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
 WRITE_EXEMPT_ENDPOINTS = {
-    'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'planning',
+    'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'das_grouped', 'planning', 'debt_strategies',
     'workspaces', 'workspace_members', 'workspace_transfers', 'reverse_workspace_transfer',
 }
 UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
@@ -164,6 +167,10 @@ UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
     'workspace_transfers', 'reverse_workspace_transfer',
 }
 WORKSPACE_ENDPOINTS: set[str] = set()
+RECURRENCE_VIEWS = {
+    'dashboard', 'commitments', 'financial_alerts', 'financial_calendar',
+    'export_financial_calendar', 'desktop_reminder', 'recurrence_list',
+}
 CLIENTS_PER_PAGE = 12
 SERVICES_PER_PAGE = 12
 TRANSACTIONS_PER_PAGE = 20
@@ -214,6 +221,7 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = resolve_session_cookie_secure()
 app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
 app.config['ALLOW_LOCAL_SETUP'] = False
+app.config['INFINANCE_DESKTOP'] = False
 
 SERVICE_TYPES = {
     'operacional': {'label': 'Operacional / Gestão / Suporte', 'default_rate': 0.06},
@@ -255,6 +263,7 @@ ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
         'email': 'TEXT',
         'is_approved': 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))',
         'recovery_code_hash': 'TEXT',
+        'theme': "TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark', 'light'))",
     },
     'transactions': {
         'status': "TEXT NOT NULL DEFAULT 'recebido'",
@@ -274,6 +283,9 @@ ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
         'cnae_description': 'TEXT',
         'annex': "TEXT NOT NULL DEFAULT 'III'",
         'factor_r_applicable': 'INTEGER NOT NULL DEFAULT 1',
+    },
+    'commercial_contracts': {
+        'client_id': 'INTEGER REFERENCES clients(id) ON DELETE SET NULL',
     },
 }
 
@@ -440,15 +452,19 @@ def init_db(db=None, *, primary=True) -> None:
         ensure_column(cur, 'users', 'email', 'TEXT')
         ensure_column(cur, 'users', 'is_approved', 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))')
         ensure_column(cur, 'users', 'recovery_code_hash', 'TEXT')
+        ensure_column(cur, 'users', 'theme', ALLOWED_SCHEMA_ALTERS['users']['theme'])
         cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)')
         if primary:
             workspace_store.install_schema(cur)
         cash.install_schema(cur)
         cards.install_schema(cur)
         commitment_store.install_schema(cur)
+        recurrences.install_schema(cur)
         statement_import.install_schema(cur)
         assets.install_schema(cur)
         agreements.install_schema(cur)
+        ensure_column(cur, 'commercial_contracts', 'client_id', ALLOWED_SCHEMA_ALTERS['commercial_contracts']['client_id'])
+        cur.execute('CREATE INDEX IF NOT EXISTS idx_contract_client ON commercial_contracts(client_id)')
         alerts.install_schema(cur)
         tax_register.install_schema(cur)
         for table, columns in (
@@ -627,6 +643,7 @@ def get_current_user() -> dict[str, Any] | None:
         'id': row['id'],
         'username': row['username'],
         'role': row['role'],
+        'theme': row['theme'],
         'must_change_password': bool(row['must_change_password']),
     }
     return g.current_user_cache
@@ -1368,6 +1385,9 @@ def enforce_auth_and_permissions() -> Response | None:
     if endpoint in WORKSPACE_ENDPOINTS and request.method in {'GET', 'HEAD'}:
         db = get_db()
         if not db.in_transaction:
+            if (endpoint in RECURRENCE_VIEWS and request.method == 'GET'
+                    and (endpoint != 'desktop_reminder' or app.config['INFINANCE_DESKTOP'])):
+                recurrences.advance(db, date.today())
             db.execute('BEGIN')
 
     return None
@@ -1583,6 +1603,12 @@ def account_settings():
     user = get_user_by_id(get_current_user()['id'])
     email = user['email'] or ''
     if request.method == 'POST':
+        if request.form.get('action') == 'theme':
+            theme = request.form.get('theme')
+            if theme in {'dark', 'light'}:
+                execute('UPDATE users SET theme = ? WHERE id = ?', (theme, user['id']))
+                flash('Tema salvo para esta conta.', 'success')
+            return redirect(url_for('account_settings'))
         auth_form_limit('account')
         email = normalize_email(request.form.get('email', ''))
         current = request.form.get('current_password', '')
@@ -2407,6 +2433,34 @@ def simulator() -> str:
     )
 
 
+@app.route('/das/receitas', methods=['GET', 'POST'])
+def das_grouped():
+    amounts = {key: '' for key in ANNEX_OPTIONS}
+    fields = {'competence': f'{RULE_YEAR}-01', 'started_on': '', 'gross_history': '', 'payroll': ''}
+    result = None
+    error = None
+    if request.method == 'POST':
+        fields = {key: request.form.get(key, '').strip() for key in fields}
+        amounts = {key: request.form.get(f'revenue_{key}', '').strip() for key in amounts}
+        try:
+            competence = parse_month_or_none(fields['competence'])
+            start = parse_month_or_none(fields['started_on'])
+            if not competence or not competence.startswith(f'{RULE_YEAR}-'):
+                raise ValueError(f'Informe uma competência de {RULE_YEAR}.')
+            if fields['started_on'] and not start:
+                raise ValueError('Informe um mês válido para o início de atividade.')
+            revenues = {key: Decimal(to_cents(value or '0')) / 100 for key, value in amounts.items()}
+            past_gross = Decimal(to_cents(fields['gross_history'] or '0')) / 100
+            payroll = Decimal(to_cents(fields['payroll'])) / 100
+            if start != competence and not fields['gross_history']:
+                raise ValueError('Informe a receita do histórico, inclusive quando for zero.')
+            result = simulate_grouped_das(revenues, past_gross, payroll, competence, start)
+        except ValueError as exc:
+            error = str(exc)
+    return render_template('das_grouped.html', fields=fields, amounts=amounts, result=result, error=error,
+                           rule_year=RULE_YEAR, official_manual=PGDAS_MANUAL)
+
+
 @app.route('/das', methods=['GET', 'POST'])
 def das_advanced() -> str:
     company = get_company_settings()
@@ -2454,6 +2508,25 @@ def monthly_report() -> str:
     data = build_monthly_report_data(month)
     data['company'] = get_company_settings()
     return render_template('monthly_report.html', **data)
+
+
+@app.route('/planning/dividas', methods=['GET', 'POST'])
+def debt_strategies():
+    rows = [{'balance': '', 'minimum': '', 'rate': ''} for _ in range(8)]
+    extra = monthly_cash = ''
+    result = error = None
+    if request.method == 'POST':
+        extra = request.form.get('extra', '').strip()
+        monthly_cash = request.form.get('monthly_cash', '').strip()
+        rows = [{name: request.form.get(f'{name}_{index}', '').strip() for name in row}
+                for index, row in enumerate(rows, start=1)]
+        try:
+            debts = [{name: parse_number(value) for name, value in row.items()} for row in rows if any(row.values())]
+            result = compare_debt_strategies(debts, parse_number(extra), parse_number(monthly_cash))
+        except ValueError as exc:
+            error = str(exc)
+    return render_template('debt_strategies.html', rows=rows, extra=extra, monthly_cash=monthly_cash,
+                           result=result, error=error)
 
 
 @app.route('/planning', methods=['GET', 'POST'])
@@ -2963,6 +3036,7 @@ workspace_store.register_routes(app, get_primary_db, get_current_user, create_wo
 app.add_template_filter(reais, 'reais')
 cash.register_routes(app, get_db, EXPENSE_CATEGORIES, parse_month_or_default, month_to_date_range, account_balances)
 commitment_store.register_routes(app, get_db, EXPENSE_CATEGORIES, cash.accounts, account_balances)
+recurrences.register_routes(app, get_db, EXPENSE_CATEGORIES)
 cards.register_routes(app, get_db, EXPENSE_CATEGORIES, parse_month_or_default, month_to_date_range, cash.accounts)
 statement_import.register_routes(app, get_db, cash.accounts)
 assets.register_routes(app, get_db, account_balances)

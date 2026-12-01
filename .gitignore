@@ -4,6 +4,7 @@
 .infinance.secret
 .infinance-setup
 .desktop.lock
+desktop.ini
 .playwright-cli/
 output/playwright/
 installer/infinance.png
@@ -27,6 +28,7 @@ infinance.db
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+*.ifbackup
 
 # =========================
 # Ambientes virtuais
