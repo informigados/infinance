@@ -1,4 +1,5 @@
 ﻿{% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% block title %}Editar Cliente · INFinance{% endblock %}
 {% block content %}
 <section class="w-full rounded-3xl bg-slate-900 border border-slate-800 p-6">
@@ -22,8 +23,8 @@
       <textarea name="notes" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none min-h-28">{{ client.notes or '' }}</textarea>
     </div>
     <div class="if-actions">
-      <button type="submit" class="if-btn if-btn-primary if-btn-block">Salvar alterações</button>
-      <a href="{{ url_for('clients') }}" class="if-btn if-btn-secondary if-btn-block">Voltar</a>
+      <button type="submit" class="if-btn if-btn-primary if-btn-block">{{ icon('save') }}<span>Salvar alterações</span></button>
+      <a href="{{ url_for('clients') }}" class="action-link if-btn if-btn-secondary if-btn-block">{{ icon('back') }}<span>Voltar</span></a>
     </div>
   </form>
 </section>

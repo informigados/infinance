@@ -1,13 +1,14 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon, notice %}
 {% block title %}Entrar · INFinance{% endblock %}
 {% block content %}
 <section class="w-full max-w-md mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
   <h1 class="if-form-title">Acesso ao INFinance</h1>
   <p class="if-form-subtitle">Entre com seu usuário para acessar o painel financeiro.</p>
   {% if first_account and registration_available %}
-  <a href="{{ url_for('register_account') }}" class="if-btn if-btn-primary if-btn-block mb-4">Criar conta de administrador</a>
+  <a href="{{ url_for('register_account') }}" class="action-link if-btn if-btn-primary if-btn-block mt-5">{{ icon('user-plus') }}<span>Criar conta de administrador</span></a>
   {% elif first_account %}
-  <p class="mb-4 text-sm text-amber-200">A instalação precisa de um administrador. Faça a configuração inicial no computador que hospeda o sistema.</p>
+  {{ notice('warning', 'warning', 'A instalação precisa de um administrador. Faça a configuração inicial no computador que hospeda o sistema.') }}
   {% endif %}
 
   <form method="post" class="if-form space-y-4">
@@ -23,14 +24,14 @@
       <input id="password" type="password" name="password" autocomplete="current-password" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
     </div>
 
-    <button type="submit" class="if-btn if-btn-primary if-btn-block">Entrar</button>
+    <button type="submit" class="if-btn if-btn-primary if-btn-block">{{ icon('login') }}<span>Entrar</span></button>
   </form>
   <div class="flex flex-wrap justify-between gap-3 mt-5 text-sm text-emerald-300">
     {% if registration_available and not first_account %}
-    <a href="{{ url_for('register_account') }}" class="underline">Criar conta</a>
+    <a href="{{ url_for('register_account') }}" class="action-link underline">{{ icon('user-plus') }}<span>Criar conta</span></a>
     {% endif %}
     {% if not first_account %}
-    <a href="{{ url_for('recover_account') }}" class="underline">Esqueci minha senha</a>
+    <a href="{{ url_for('recover_account') }}" class="action-link underline">{{ icon('key') }}<span>Esqueci minha senha</span></a>
     {% endif %}
   </div>
 </section>

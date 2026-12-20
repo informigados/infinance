@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% from 'account_fields.html' import field, new_password_fields %}
 {% block title %}Criar conta · INFinance{% endblock %}
 {% block content %}
@@ -13,8 +14,8 @@
     {{ field('email', 'E-mail', 'email', 'email', email, maxlength=254) }}
     {{ field('username', 'Nome de usuário', autocomplete='username', value=username, minlength=3, maxlength=40) }}
     {{ new_password_fields() }}
-    <button type="submit" class="if-btn if-btn-primary if-btn-block">Criar conta</button>
+    <button type="submit" class="if-btn if-btn-primary if-btn-block">{{ icon('user-plus') }}<span>Criar conta</span></button>
   </form>
-  <p class="mt-5 text-sm"><a href="{{ url_for('login') }}" class="underline text-emerald-300">Voltar ao login</a></p>
+  <p class="mt-5 text-sm"><a href="{{ url_for('login') }}" class="action-link underline text-emerald-300">{{ icon('back') }}<span>Voltar ao login</span></a></p>
 </section>
 {% endblock %}

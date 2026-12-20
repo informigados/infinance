@@ -1,5 +1,7 @@
 ﻿# 📊 INFinance
 
+<img src="static/infinance-logo.svg" alt="Marca do INFinance" width="232" height="56">
+
 Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, despesas, orçamento, compromissos e estimativas tributárias para negócios brasileiros.
 
 [![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -9,9 +11,10 @@ Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, d
 [![CI](https://github.com/INformigados/infinance/actions/workflows/ci.yml/badge.svg)](https://github.com/INformigados/infinance/actions/workflows/ci.yml)
 [![Exportações](https://img.shields.io/badge/Exportações-CSV%20%7C%20XLSX%20%7C%20TXT%20%7C%20PDF-0F766E)](#exportacoes-inteligentes)
 [![Licença](https://img.shields.io/badge/Licença-MIT-16A34A)](#licenca)
-[![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/infinance)
 
-Versão **1.1.0**. Consulte o [histórico de alterações](CHANGELOG.md).
+Versão **1.2.0**. Consulte o [histórico de alterações](CHANGELOG.md).
+
+[DeepWiki do projeto](https://deepwiki.com/informigados/infinance)
 
 ## 📚 Sumário
 
@@ -93,10 +96,10 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 ### Interface e UX
 
 - Layout responsivo (desktop, tablet e mobile).
-- Tema claro ou escuro em **Minha conta → Aparência**, salvo por conta. O primeiro foco de teclado oferece um atalho para o conteúdo.
-- Navegação por abas com estado ativo.
-- Menu mobile com botão de ícone (hambúrguer/fechar).
-- Favicon e identidade visual do sistema.
+- Tema claro ou escuro em **Configurações → Minha conta → Aparência**, salvo por conta. O primeiro foco de teclado oferece um atalho para o conteúdo.
+- **Dashboard**, **Cadastros**, **Financeiro**, **Fiscal**, **Gestão** e **Configurações** compõem o menu principal, com submenus e indicação da página ativa.
+- O menu abre pelo botão **Menu** em telas estreitas. Os painéis de cadastro e simulação começam abertos e podem ser recolhidos pelo controle **Recolher painel**.
+- Logo única nos dois temas, com favicon, ícone do instalador e atalhos derivados do símbolo da marca.
 - Paginação numérica nas listagens com filtros preservados.
 - Feedback visual de envio em formulários (`Processando...`) para evitar cliques duplicados.
 - Feedback de geração nos links de exportação (`Gerando...`) para downloads pesados.
@@ -144,10 +147,10 @@ Dependências Python:
 
 ### Aplicativo desktop
 
-Os pacotes por plataforma e o arquivo `SHA256SUMS.txt` ficam em [Releases](https://github.com/informigados/infinance/releases).
+Consulte [Releases](https://github.com/informigados/infinance/releases) para baixar os instaladores da versão publicada e o arquivo `SHA256SUMS.txt`. A versão indicada no início deste README acompanha o código desta branch.
 
-- **Windows x64** — execute `INFinance-Setup.exe`. O instalador cria uma entrada no menu Iniciar e oferece um atalho na área de trabalho.
-- **Ubuntu 24.04 AMD64** — instale o arquivo `.deb` com o gerenciador de pacotes ou com `sudo apt install ./INFinance-1.1.0-amd64.deb`.
+- **Windows x64** — execute `INFinance-Setup.exe`. O instalador cria uma entrada no menu Iniciar e oferece um atalho opcional na área de trabalho. O ícone aparece na barra de tarefas enquanto o programa está aberto.
+- **Ubuntu 24.04 AMD64** — abra o arquivo `.deb` no gerenciador de pacotes. Pelo terminal, use `sudo apt install ./arquivo-baixado.deb`, substituindo `arquivo-baixado.deb` pelo nome do instalador.
 - **macOS 15** — abra a imagem `.dmg` da sua arquitetura (Intel ou Apple Silicon) e arraste o INFinance para Aplicativos.
 
 ### Executar pelo navegador no Windows
@@ -219,8 +222,10 @@ Para uma base nova exposta por um servidor remoto, configure o administrador com
 infinance/
 ├─ .github/workflows/ci.yml
 ├─ app.py
+├─ desktop.py
 ├─ core/
-│  └─ access_control.py
+│  ├─ access_control.py
+│  └─ updates.py
 ├─ infinance.spec
 ├─ infinance.bat
 ├─ installer/INFinance.iss
@@ -228,11 +233,13 @@ infinance/
 ├─ requirements-build.txt
 ├─ scripts/
 │  ├─ build_executable.ps1
+│  ├─ build_icons.py
 │  └─ build_installer.ps1
 ├─ static/
 │  ├─ app.css
 │  ├─ app.js
 │  ├─ infinance-icon.svg
+│  ├─ infinance-logo.svg
 │  └─ vendor/
 │     ├─ tailwind.compiled.css
 │     └─ tailwind.input.css
@@ -240,18 +247,22 @@ infinance/
 ├─ package.json
 ├─ package-lock.json
 ├─ templates/
-│  └─ *.html
+│  ├─ base.html
+│  ├─ navigation.html
+│  └─ ui.html
 ├─ tests/
 │  ├─ test_auth_and_calculations.py
+│  ├─ test_release_check.py
 │  └─ test_routes_smoke.py
-├─ infinance.db
-└─ .infinance.secret
+└─ CHANGELOG.md
 ```
 
 <a id="pagina-sobre"></a>
 ## 👤 Página Sobre
 
-A rota `/about` apresenta a versão do aplicativo, o histórico de alterações e os autores.
+Abra **Configurações → Sobre o INFinance** para ver a versão instalada, o histórico de alterações e os autores.
+
+Clique em **Procurar atualizações** para comparar a instalação com a versão estável mais recente publicada no GitHub. A consulta precisa de internet e envia apenas uma solicitação pública, sem dados da conta nem da base financeira. Quando existe uma versão mais nova, o INFinance mostra o número e oferece um link para a publicação oficial. A instalação da atualização é feita pelo usuário.
 
 <a id="exportacoes-inteligentes"></a>
 ## 📤 Exportações inteligentes 

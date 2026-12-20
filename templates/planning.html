@@ -1,15 +1,16 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% block title %}Planejamento · INFinance{% endblock %}
 {% block content %}
 <section class="max-w-3xl mx-auto space-y-5">
   <h1 class="text-3xl font-bold">Planejamento</h1>
   <nav class="flex flex-wrap gap-2" aria-label="Simulações de planejamento">
-    <a href="{{ url_for('planning', scenario='recovery') }}" class="if-btn {{ 'if-btn-primary' if selected == 'recovery' else 'if-btn-secondary' }}" {% if selected == 'recovery' %}aria-current="page"{% endif %}>Recuperação financeira</a>
-    <a href="{{ url_for('planning', scenario='pricing') }}" class="if-btn {{ 'if-btn-primary' if selected == 'pricing' else 'if-btn-secondary' }}" {% if selected == 'pricing' %}aria-current="page"{% endif %}>Precificação</a>
-    <a href="{{ url_for('planning', scenario='debt') }}" class="if-btn {{ 'if-btn-primary' if selected == 'debt' else 'if-btn-secondary' }}" {% if selected == 'debt' %}aria-current="page"{% endif %}>Antecipação de dívida</a>
-    <a href="{{ url_for('debt_strategies') }}" class="if-btn if-btn-secondary">Estratégias de quitação</a>
-    <a href="{{ url_for('crisis_plans') }}" class="if-btn if-btn-secondary">Planos de crise</a>
-    <a href="{{ url_for('planning', scenario='investment') }}" class="if-btn {{ 'if-btn-primary' if selected == 'investment' else 'if-btn-secondary' }}" {% if selected == 'investment' %}aria-current="page"{% endif %}>Investimento</a>
+    <a href="{{ url_for('planning', scenario='recovery') }}" class="action-link if-btn {{ 'if-btn-primary' if selected == 'recovery' else 'if-btn-secondary' }}" {% if selected == 'recovery' %}aria-current="page"{% endif %}>{{ icon('plan') }}<span>Recuperação financeira</span></a>
+    <a href="{{ url_for('planning', scenario='pricing') }}" class="action-link if-btn {{ 'if-btn-primary' if selected == 'pricing' else 'if-btn-secondary' }}" {% if selected == 'pricing' %}aria-current="page"{% endif %}>{{ icon('calc') }}<span>Precificação</span></a>
+    <a href="{{ url_for('planning', scenario='debt') }}" class="action-link if-btn {{ 'if-btn-primary' if selected == 'debt' else 'if-btn-secondary' }}" {% if selected == 'debt' %}aria-current="page"{% endif %}>{{ icon('debt') }}<span>Antecipação de dívida</span></a>
+    <a href="{{ url_for('debt_strategies') }}" class="action-link if-btn if-btn-secondary">{{ icon('compare') }}<span>Estratégias de quitação</span></a>
+    <a href="{{ url_for('crisis_plans') }}" class="action-link if-btn if-btn-secondary">{{ icon('plan') }}<span>Planos de crise</span></a>
+    <a href="{{ url_for('planning', scenario='investment') }}" class="action-link if-btn {{ 'if-btn-primary' if selected == 'investment' else 'if-btn-secondary' }}" {% if selected == 'investment' %}aria-current="page"{% endif %}>{{ icon('coins') }}<span>Investimento</span></a>
   </nav>
   <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
     <h2 class="if-form-title">{{ title }}</h2>
@@ -25,7 +26,7 @@
         </div>
         {% endfor %}
       </div>
-      <button type="submit" class="if-btn if-btn-primary">Calcular</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('calc') }}<span>Calcular</span></button>
     </form>
   </div>
   {% if result %}

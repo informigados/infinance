@@ -1,19 +1,18 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% block title %}Compromissos · INFinance{% endblock %}
 {% block content %}
 <div class="space-y-6">
   <section>
     <h1 class="if-form-title">Compromissos</h1>
     <p class="if-form-subtitle">Acompanhe vencimentos, parcelas mensais e liquidações parciais registrados no espaço.</p>
-    <p class="mb-3"><a class="text-emerald-300 underline" href="{{ url_for('financial_calendar') }}">Abrir agenda de vencimentos</a></p>
-    <p class="mb-3"><a class="text-emerald-300 underline" href="{{ url_for('recurrence_list') }}">Gerenciar recorrências</a></p>
-    <a class="text-emerald-300 underline" href="{{ url_for('commitments', status='all' if not show_all else 'open', period=period) }}">
-      {{ 'Mostrar só em aberto' if show_all else 'Incluir compromissos liquidados' }}
-    </a>
+    <p class="mb-3"><a class="text-link text-emerald-300 underline" href="{{ url_for('financial_calendar') }}">{{ icon('calendar', 'inline-icon') }} Abrir agenda de vencimentos</a></p>
+    <p class="mb-3"><a class="text-link text-emerald-300 underline" href="{{ url_for('recurrence_list') }}">{{ icon('refresh', 'inline-icon') }} Gerenciar recorrências</a></p>
+    <a class="text-link text-emerald-300 underline" href="{{ url_for('commitments', status='all' if not show_all else 'open', period=period) }}">{{ icon('filter', 'inline-icon') }} {{ 'Mostrar só em aberto' if show_all else 'Incluir compromissos liquidados' }}</a>
     <ul class="grid md:grid-cols-2 gap-3 mt-4">
       {% for item in items %}
       <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
-        <a class="text-emerald-300 font-semibold underline" href="{{ url_for('commitment_detail', commitment_id=item.id) }}">{{ item.label }}</a>
+        <a class="text-link text-emerald-300 font-semibold underline" href="{{ url_for('commitment_detail', commitment_id=item.id) }}">{{ icon('calendar', 'inline-icon') }} {{ item.label }}</a>
         <p class="text-sm text-slate-400">{{ kinds[item.kind] }} · {{ natures[item.nature] }} · Vence em {{ item.due_on }}
           {% if item.installments > 1 %} · {{ item.installment }}/{{ item.installments }}{% endif %}
         </p>
@@ -54,7 +53,7 @@
         <div><label for="commitment-count" class="block text-sm mb-2">Quantidade de vencimentos mensais</label>
           <input id="commitment-count" name="installments" type="number" value="1" min="1" max="36" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
       </div>
-      <button type="submit" class="if-btn if-btn-primary">Registrar compromisso</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('contract') }}<span>Registrar compromisso</span></button>
     </form>
   </section>
   {% endif %}
@@ -62,8 +61,8 @@
     <h2 class="if-form-title">Projeção de caixa</h2>
     <p class="if-form-subtitle">Saldo registrado hoje de {{ opening|currency }} mais os valores em aberto. Vencidos entram no primeiro período. A projeção depende dos registros informados.</p>
     <nav class="flex flex-wrap gap-3 my-3" aria-label="Período da projeção">
-      <a class="if-btn if-btn-secondary" href="{{ url_for('commitments', period='weeks', status='all' if show_all else 'open') }}" {% if period == 'weeks' %}aria-current="page"{% endif %}>13 semanas</a>
-      <a class="if-btn if-btn-secondary" href="{{ url_for('commitments', period='months', status='all' if show_all else 'open') }}" {% if period == 'months' %}aria-current="page"{% endif %}>12 meses</a>
+      <a class="action-link if-btn if-btn-secondary" href="{{ url_for('commitments', period='weeks', status='all' if show_all else 'open') }}" {% if period == 'weeks' %}aria-current="page"{% endif %}>{{ icon('calendar') }}<span>13 semanas</span></a>
+      <a class="action-link if-btn if-btn-secondary" href="{{ url_for('commitments', period='months', status='all' if show_all else 'open') }}" {% if period == 'months' %}aria-current="page"{% endif %}>{{ icon('calendar') }}<span>12 meses</span></a>
     </nav>
     <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabela da projeção de caixa">
       <table class="min-w-[440px] w-full text-left text-sm">

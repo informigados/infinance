@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% block title %}Dashboard · INFinance{% endblock %}
 {% block content %}
 <div class="space-y-8">
   {% set result_positive = month_data.profit_after_expenses >= 0 %}
   <section>
-    <h1 class="text-3xl font-bold">Painel executivo</h1>
+    <h1 class="if-form-title dashboard-title">Painel executivo</h1>
     <p class="text-slate-400 mt-2">Visão consolidada de receitas recebidas, despesas, tributos estimados e resultado operacional.</p>
     <p class="text-slate-500 mt-1 text-sm">{{ company.company_name }} · {{ company.employees_count }} funcionário(s) · {{ company.tax_regime }}</p>
   </section>
@@ -13,41 +14,35 @@
     <h2 class="text-xl font-semibold">Caixa e compromissos</h2>
     {% if cash_position %}
     <dl class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div><dt><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Saldo em contas</a></dt><dd class="font-semibold break-words">{{ cash_position.balance|reais|currency }}</dd></div>
-      <div><dt><a class="text-emerald-300 underline" href="{{ url_for('assets') }}">Reservas positivas</a></dt><dd class="font-semibold break-words">{{ cash_position.reserved|reais|currency }}</dd></div>
-      <div><dt><a class="text-emerald-300 underline" href="{{ url_for('commitments') }}">A pagar em 30 dias</a></dt><dd class="font-semibold break-words">{{ cash_position.committed|reais|currency }}</dd></div>
+      <div><dt><a class="text-link text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">{{ icon('bank', 'inline-icon') }} Saldo em contas</a></dt><dd class="font-semibold break-words">{{ cash_position.balance|reais|currency }}</dd></div>
+      <div><dt><a class="text-link text-emerald-300 underline" href="{{ url_for('assets') }}">{{ icon('coins', 'inline-icon') }} Reservas positivas</a></dt><dd class="font-semibold break-words">{{ cash_position.reserved|reais|currency }}</dd></div>
+      <div><dt><a class="text-link text-emerald-300 underline" href="{{ url_for('commitments') }}">{{ icon('calendar', 'inline-icon') }} A pagar em 30 dias</a></dt><dd class="font-semibold break-words">{{ cash_position.committed|reais|currency }}</dd></div>
       <div><dt>Caixa livre estimado</dt><dd class="font-semibold break-words {{ 'text-rose-300' if cash_position.free < 0 else 'text-emerald-300' }}">{{ cash_position.free|reais|currency }}</dd></div>
     </dl>
     <p class="text-sm text-slate-300">Caixa livre = saldo registrado − reservas positivas − pagamentos em aberto até 30 dias, incluindo os vencidos. Use a projeção para considerar os recebíveis.</p>
     {% else %}
-    <p class="text-sm text-slate-300"><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Cadastre uma conta</a> para acompanhar o caixa livre e o valor a pagar.</p>
+    <p class="text-sm text-slate-300"><a class="text-link text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">{{ icon('plus', 'inline-icon') }} Cadastre uma conta</a> para acompanhar o caixa livre e o valor a pagar.</p>
     {% endif %}
   </section>
 
-  <section class="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">
-    <div class="sm:col-span-2 xl:col-span-5">
-      <p class="text-xs uppercase tracking-wide text-slate-500">Acumulado total</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Receita bruta</p>
-      <p class="text-3xl font-bold mt-2">{{ totals.gross_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Impostos estimados</p>
-      <p class="text-3xl font-bold mt-2">{{ totals.total_tax_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Receita líquida</p>
-      <p class="text-3xl font-bold mt-2">{{ totals.net_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Despesas do mês</p>
-      <p class="text-3xl font-bold mt-2">{{ month_data.expense_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl {{ 'bg-emerald-950 border-emerald-800' if result_positive else 'bg-rose-950 border-rose-800' }} border p-5">
-      <p class="{{ 'text-emerald-300' if result_positive else 'text-rose-300' }} text-sm">Resultado do mês</p>
-      <p class="text-3xl font-bold mt-2 {{ 'text-white' if result_positive else 'text-rose-200' }}">{{ month_data.profit_after_expenses|currency }}</p>
-    </div>
+  <section aria-labelledby="dashboard-totals">
+    <h2 id="dashboard-totals" class="dashboard-group-title">Acumulado total</h2>
+    {% set metrics = [
+      ('Receita bruta', totals.gross_total, 'income', ''),
+      ('Impostos estimados', totals.total_tax_total, 'receipt', ''),
+      ('Receita líquida', totals.net_total, 'coins', ''),
+      ('Despesas do mês', month_data.expense_total, 'expense', ''),
+      ('Resultado do mês', month_data.profit_after_expenses, 'chart', 'positive' if result_positive else 'negative')
+    ] %}
+    <dl class="metric-grid">
+      {% for label, value, glyph, tone in metrics %}
+      <div class="metric-card{% if tone %} metric-{{ tone }}{% endif %}">
+        {{ icon(glyph, 'metric-watermark') }}
+        <dt>{{ icon(glyph, 'metric-icon') }}<span>{{ label }}</span></dt>
+        <dd>{{ value|currency }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
   </section>
 
   <section class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -85,23 +80,23 @@
       <h2 class="text-xl font-semibold">Acesso rápido</h2>
       <div class="mt-4 grid sm:grid-cols-2 gap-4 text-sm text-slate-300">
         <a href="{{ url_for('company_settings') }}" class="rounded-2xl bg-slate-800/70 p-4 hover:bg-slate-800">
-          <p class="font-semibold text-white">Configurar empresa</p>
+          <p class="quick-link-title">{{ icon('building') }}<span>Configurar empresa</span></p>
           <p class="mt-2">Atualize equipe, folha e dados corporativos para simulações mais precisas.</p>
         </a>
         <a href="{{ url_for('transactions') }}" class="rounded-2xl bg-slate-800/70 p-4 hover:bg-slate-800">
-          <p class="font-semibold text-white">Gerenciar entradas</p>
+          <p class="quick-link-title">{{ icon('income') }}<span>Gerenciar entradas</span></p>
           <p class="mt-2">Inclua, ajuste e exclua movimentações de receita com impostos estimados.</p>
         </a>
         <a href="{{ url_for('expenses') }}" class="rounded-2xl bg-slate-800/70 p-4 hover:bg-slate-800">
-          <p class="font-semibold text-white">Gerenciar despesas</p>
+          <p class="quick-link-title">{{ icon('expense') }}<span>Gerenciar despesas</span></p>
           <p class="mt-2">Controle custos fixos e variáveis para acompanhar margem real.</p>
         </a>
         <a href="{{ url_for('monthly_report') }}" class="rounded-2xl bg-slate-800/70 p-4 hover:bg-slate-800">
-          <p class="font-semibold text-white">Relatório mensal</p>
+          <p class="quick-link-title">{{ icon('chart') }}<span>Relatório mensal</span></p>
           <p class="mt-2">Visualize o consolidado e exporte para CSV, XLSX, TXT e PDF.</p>
         </a>
         <a href="{{ url_for('das_advanced') }}" class="rounded-2xl bg-slate-800/70 p-4 hover:bg-slate-800 sm:col-span-2">
-          <p class="font-semibold text-white">DAS/Fator R avançado</p>
+          <p class="quick-link-title">{{ icon('receipt') }}<span>DAS/Fator R avançado</span></p>
           <p class="mt-2">Simule anexos e alíquota efetiva com base no RBT12 e na folha acumulada.</p>
         </a>
       </div>
@@ -123,10 +118,10 @@
         <h2 class="text-xl font-semibold">Últimas entradas</h2>
         <p class="text-slate-400 text-sm mt-1">Histórico consolidado com impacto fiscal estimado.</p>
       </div>
-      <a href="{{ url_for('transactions') }}" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm">Nova entrada</a>
+      <a href="{{ url_for('transactions') }}" class="action-link if-btn if-btn-primary if-btn-sm">{{ icon('plus') }}<span>Nova entrada</span></a>
     </div>
 
-    <div class="overflow-x-auto mt-5">
+    <div class="overflow-x-auto mt-5" tabindex="0" role="region" aria-label="Últimas entradas">
       <table class="w-full text-sm min-w-[760px]">
         <thead>
           <tr class="text-left text-slate-400 border-b border-slate-800">

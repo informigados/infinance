@@ -1,12 +1,13 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon, notice %}
 {% block title %}Conciliar lançamento · INFinance{% endblock %}
 {% block content %}
 <section class="max-w-xl mx-auto space-y-5">
-  <a class="text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">Voltar ao extrato</a>
+  <a class="action-link text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">{{ icon('back') }}<span>Voltar ao extrato</span></a>
   <h1 class="if-form-title">Conciliar lançamento</h1>
   <p>{{ entry.date_posted }} · {{ entry.amount_cents|reais|currency }} · {{ entry.description }}</p>
   {% if selected|length != valid|length %}
-  <p class="text-amber-200">Há associações para revisar. Um ou mais lançamentos mudaram ou foram excluídos.</p>
+  {{ notice('warning', 'warning', 'Há associações para revisar. Um ou mais lançamentos mudaram ou foram excluídos.') }}
   {% endif %}
   {% if selected %}
   <p>Diferença atual entre o extrato e os lançamentos associados de {{ difference|reais|currency }}.</p>
@@ -27,7 +28,7 @@
     <div><label for="statement-note" class="block text-sm mb-2">Motivo da diferença, obrigatório se os valores não somarem o total do extrato</label>
       <textarea id="statement-note" name="note" maxlength="300" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3">{{ note }}</textarea></div>
     <p class="text-sm text-slate-300">Para remover uma associação, desmarque todos os lançamentos e salve.</p>
-    <button type="submit" class="if-btn if-btn-primary">Salvar conciliação</button>
+    <button type="submit" class="if-btn if-btn-primary">{{ icon('compare') }}<span>Salvar conciliação</span></button>
   </form>
   {% endif %}
 </section>

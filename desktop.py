@@ -150,6 +150,7 @@ def main():
 
     window = QMainWindow()
     window.setWindowTitle('INFinance')
+    window.setWindowIcon(application.windowIcon())
     window.resize(1200, 800)
     window.setMinimumSize(320, 420)
     view = QWebEngineView(window)

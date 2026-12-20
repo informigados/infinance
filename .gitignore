@@ -10,6 +10,7 @@ output/playwright/
 installer/infinance.png
 installer/infinance.ico
 installer/infinance.icns
+installer/infinance-wizard.bmp
 .env
 .env.*
 !.env.example

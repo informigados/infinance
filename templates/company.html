@@ -1,4 +1,5 @@
 ﻿{% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% block title %}Empresa · INFinance{% endblock %}
 {% block content %}
 <section class="w-full rounded-3xl bg-slate-900 border border-slate-800 p-6 mt-2">
@@ -50,7 +51,7 @@
     </div>
 
     <div class="if-actions">
-      <button type="submit" class="if-btn if-btn-primary if-btn-block">Salvar configurações</button>
+      <button type="submit" class="if-btn if-btn-primary if-btn-block">{{ icon('settings') }}<span>Salvar configurações</span></button>
     </div>
   </form>
 </section>

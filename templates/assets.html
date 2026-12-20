@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Patrimônio · INFinance{% endblock %}
 {% block content %}
@@ -11,7 +12,7 @@
       <div><dt>Saldo das contas</dt><dd>{{ cash_balance|currency }}</dd></div>
       <div><dt>Ativos externos</dt><dd>{{ external_assets|currency }}</dd></div>
       <div><dt>Passivos cadastrados</dt><dd>{{ external_liabilities|currency }}</dd></div>
-      <div><dt><a class="text-emerald-300 underline" href="{{ url_for('investment_portfolios') }}">Carteiras de investimentos</a></dt><dd>{{ portfolio_value|currency }}</dd></div>
+      <div><dt><a class="text-link text-emerald-300 underline" href="{{ url_for('investment_portfolios') }}">{{ icon('wallet', 'inline-icon') }} Carteiras de investimentos</a></dt><dd>{{ portfolio_value|currency }}</dd></div>
     </dl>
   </section>
   <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
@@ -38,10 +39,10 @@
           <input id="goal-amount" name="amount" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
         <div><label for="goal-date" class="block text-sm mb-2">Prazo (opcional)</label>
           <input id="goal-date" name="target_date" type="date" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
-        <button type="submit" class="if-btn if-btn-primary">Salvar meta da conta</button>
+        <button type="submit" class="if-btn if-btn-primary">{{ icon('target') }}<span>Salvar meta da conta</span></button>
       </form>
       {% else %}
-      <p class="mt-4"><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Cadastre uma conta do tipo Reserva</a> para acompanhar uma meta.</p>
+      <p class="mt-4"><a class="text-link text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">{{ icon('plus', 'inline-icon') }} Cadastre uma conta do tipo Reserva</a> para acompanhar uma meta.</p>
       {% endif %}
     {% endif %}
   </section>
@@ -68,7 +69,7 @@
         <input id="asset-amount" name="amount" type="number" min="0" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
       <div><label for="asset-date" class="block text-sm mb-2">Data da avaliação</label>
         <input id="asset-date" name="valued_on" type="date" value="{{ today }}" max="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
-      <button type="submit" class="if-btn if-btn-primary">Salvar avaliação</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('save') }}<span>Salvar avaliação</span></button>
     </form>
     {% endif %}
   </section>

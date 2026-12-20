@@ -1,16 +1,17 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% from 'account_fields.html' import field %}
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Carteiras de investimentos · INFinance{% endblock %}
 {% block content %}
 <section class="max-w-4xl mx-auto space-y-5">
-  <a class="text-emerald-300 underline" href="{{ url_for('investment_portfolios') if position else url_for('assets') }}">{{ 'Voltar às carteiras' if position else 'Voltar ao patrimônio' }}</a>
+  <a class="action-link text-emerald-300 underline" href="{{ url_for('investment_portfolios') if position else url_for('assets') }}">{{ icon('back') }}<span>{{ 'Voltar às carteiras' if position else 'Voltar ao patrimônio' }}</span></a>
   <h1 class="if-form-title">{{ position.name if position else 'Carteiras de investimentos' }}</h1>
   {% if not position %}
   <ul class="space-y-3">
     {% for entry in entries %}
     <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
-      <a class="text-emerald-300 underline" href="{{ url_for('investment_portfolio', portfolio_id=entry.id) }}">{{ entry.name }}</a>
+      <a class="text-link text-emerald-300 underline" href="{{ url_for('investment_portfolio', portfolio_id=entry.id) }}">{{ icon('chart', 'inline-icon') }} {{ entry.name }}</a>
       <p>{{ entry.estimated|reais|currency }} · {{ 'Liquidez informada a partir de ' ~ entry.liquid_on if entry.liquid_on else 'Liquidez sem data registrada' }}</p>
     </li>
     {% else %}<li>Nenhuma carteira cadastrada neste espaço.</li>{% endfor %}
@@ -21,7 +22,7 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     {{ field('name', 'Nome da carteira', maxlength=100) }}
     {{ field('liquid_on', 'Data de liquidez informada (opcional)', 'date', required=false) }}
-    <button type="submit" class="if-btn if-btn-primary">Criar carteira</button>
+    <button type="submit" class="if-btn if-btn-primary">{{ icon('wallet') }}<span>Criar carteira</span></button>
   </form>
   {% endif %}
   {% else %}
@@ -44,7 +45,7 @@
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="mark"><input type="hidden" name="request_id" value="{{ mark_key }}">
       <div><label for="mark-amount" class="block text-sm mb-2">Valor da carteira em reais</label>
         <input id="mark-amount" name="amount" type="number" min="0" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
-      <button type="submit" class="if-btn if-btn-primary">Salvar avaliação</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('save') }}<span>Salvar avaliação</span></button>
     </form>
     {% if accounts %}
     <form method="post" class="if-form space-y-4 rounded-xl bg-slate-900 border border-slate-800 p-4">
@@ -59,9 +60,9 @@
       <div><label for="portfolio-{{ key }}" class="block text-sm mb-2">{{ label }}</label>
         <input id="portfolio-{{ key }}" name="{{ key }}" type="number" min="0" step="0.01" {{ 'required' if key == 'amount' else '' }} class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-2"></div>
       {% endfor %}
-      <button type="submit" class="if-btn if-btn-primary">Registrar movimento</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('wallet') }}<span>Registrar movimento</span></button>
     </form>
-    {% else %}<p><a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Cadastre uma conta</a> para registrar aportes ou resgates.</p>{% endif %}
+    {% else %}<p><a class="text-link text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">{{ icon('plus', 'inline-icon') }} Cadastre uma conta</a> para registrar aportes ou resgates.</p>{% endif %}
   </div>
   {% endif %}
   {% endif %}

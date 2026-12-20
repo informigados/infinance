@@ -1,0 +1,76 @@
+{% from 'ui.html' import icon %}
+
+{% macro nav_link(endpoint, label, glyph, related=[]) -%}
+<a class="nav-link" href="{{ url_for(endpoint) }}" {% if current_endpoint == endpoint %}aria-current="page"{% elif current_endpoint in related %}aria-current="location"{% endif %}>
+  {{ icon(glyph) }}<span>{{ label }}</span>
+</a>
+{%- endmacro %}
+
+{% macro navigation(mobile=false) -%}
+{% set groups = [
+  ('Cadastros', 'folder', [
+    ('clients', 'Clientes', 'users', ['edit_client']),
+    ('services', 'Serviços', 'briefcase', ['edit_service'])
+  ]),
+  ('Financeiro', 'wallet', [
+    ('transactions', 'Entradas', 'income', ['edit_transaction']),
+    ('expenses', 'Despesas', 'expense', ['edit_expense']),
+    ('cash_accounts', 'Contas e transferências', 'bank', ['bank_statements', 'statement_batch', 'reconcile_statement']),
+    ('credit_cards', 'Cartões e faturas', 'card', ['card_invoice']),
+    ('commitments', 'Compromissos', 'calendar', ['commitment_detail', 'recurrence_list']),
+    ('contracts', 'Contratos', 'contract', ['contract_detail']),
+    ('debts', 'Dívidas', 'debt', ['debt_detail'])
+  ]),
+  ('Fiscal', 'receipt', [
+    ('das_advanced', 'DAS e Fator R', 'receipt', ['das_grouped', 'tax_register', 'owner_tax_estimates']),
+    ('simulator', 'Simulador tributário', 'calc', [])
+  ]),
+  ('Gestão', 'chart', [
+    ('monthly_report', 'Relatório mensal', 'chart', []),
+    ('expense_budget', 'Orçamento', 'coins', []),
+    ('planning', 'Planejamento', 'plan', ['debt_strategies', 'crisis_plans']),
+    ('financial_alerts', 'Alertas e agenda', 'bell', ['financial_calendar']),
+    ('assets', 'Patrimônio', 'briefcase', ['investment_portfolios', 'investment_portfolio'])
+  ]),
+  ('Configurações', 'settings', [
+    ('company_settings', 'Empresa', 'building', []),
+    ('account_settings', 'Minha conta', 'person', ['change_password']),
+    ('users', 'Usuários', 'shield', []),
+    ('about', 'Sobre o INFinance', 'info', [])
+  ])
+] %}
+<nav class="{{ 'nav-mobile' if mobile else 'nav-desktop' }}" aria-label="Navegação principal" {% if not mobile %}id="site-nav-desktop"{% endif %}>
+  {{ nav_link('dashboard', 'Dashboard', 'dashboard') }}
+  {% for label, glyph, items in groups %}
+    {% set state = namespace(active=false) %}
+    {% for endpoint, name, item_icon, related in items if endpoint != 'users' or is_admin %}
+      {% if current_endpoint == endpoint or current_endpoint in related %}{% set state.active = true %}{% endif %}
+    {% endfor %}
+    <details class="nav-group{{ ' is-current' if state.active else '' }}" {% if mobile and state.active %}open{% endif %}>
+      <summary class="nav-link">{{ icon(glyph) }}<span>{{ label }}</span>{{ icon('chevron', 'nav-chevron') }}</summary>
+      <ul class="nav-group-items">
+        {% for endpoint, name, item_icon, related in items if endpoint != 'users' or is_admin %}
+          <li>{{ nav_link(endpoint, name, item_icon, related) }}</li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro session_actions() -%}
+<div class="session-actions">
+  <a class="nav-link" href="{{ url_for('change_password') }}" {% if current_endpoint == 'change_password' %}aria-current="page"{% endif %}>{{ icon('key') }}<span>Alterar senha</span></a>
+  <form method="post" action="{{ url_for('logout') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <button class="nav-link" type="submit">{{ icon('logout') }}<span>Sair</span></button>
+  </form>
+</div>
+{%- endmacro %}
+
+{% macro workspace_tools() -%}
+<div class="workspace-tools">
+  {{ nav_link('workspaces', 'Espaços financeiros', 'space', ['workspace_members', 'workspace_transfers']) }}
+  {{ nav_link('finance_search', 'Buscar', 'search') }}
+</div>
+{%- endmacro %}

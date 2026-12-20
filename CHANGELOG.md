@@ -1,5 +1,18 @@
 # Histórico de alterações
 
+## 1.2.0
+
+### Interface e distribuição
+
+- Marca única nos temas claro e escuro. O símbolo é usado no favicon, no instalador, nos atalhos e na barra de tarefas do Windows.
+- Dashboard em acesso direto e módulos agrupados em Cadastros, Financeiro, Fiscal, Gestão e Configurações.
+- Painéis laterais recolhíveis, abertos por padrão, e ícones nos botões, nos links de ação e nos indicadores do Dashboard.
+- Revisão de contraste, avisos, divisórias e espaçamentos em desktop, tablet e celular. Em telas estreitas, a lista de usuários apresenta uma conta por cartão.
+
+### Atualizações
+
+- A página Sobre compara a versão instalada com a última publicação estável no GitHub e oferece acesso à versão oficial quando há uma atualização disponível.
+
 ## 1.1.0
 
 ### Conciliação, patrimônio e simulações

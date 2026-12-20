@@ -1,0 +1,16 @@
+{% macro icon(name, extra='') -%}
+<svg class="if-icon{% if extra %} {{ extra }}{% endif %}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#if-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro panel_toggle() -%}
+<summary class="workspace-toggle">
+  {{ icon('panel-hide', 'panel-open-icon') }}{{ icon('panel-show', 'panel-closed-icon') }}
+  <span class="panel-open-label">Recolher painel</span><span class="panel-closed-label">Mostrar painel</span>
+</summary>
+{%- endmacro %}
+
+{% macro notice(tone, glyph, message, extra='') -%}
+<div class="notice notice-{{ tone }}{% if extra %} {{ extra }}{% endif %}"{% if tone == 'error' %} role="alert"{% elif tone == 'success' %} role="status"{% endif %}>
+  {{ icon(glyph) }}<p>{{ message }}</p>
+</div>
+{%- endmacro %}

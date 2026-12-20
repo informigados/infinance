@@ -1,12 +1,13 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% block title %}Contrato · INFinance{% endblock %}
 {% block content %}
 <section class="max-w-3xl mx-auto space-y-5">
-  <a class="text-emerald-300 underline" href="{{ url_for('contracts') }}">Voltar aos contratos</a>
+  <a class="action-link text-emerald-300 underline" href="{{ url_for('contracts') }}">{{ icon('back') }}<span>Voltar aos contratos</span></a>
   <h1 class="if-form-title">{{ contract.name }}</h1>
   <p class="break-words">{{ contract.client_name }} · {{ {'proposal': 'Proposta', 'active': 'Ativado', 'ended': 'Encerrado'}[contract.state] }}</p>
   {% if contract.client_id %}
-  <p><a class="text-emerald-300 underline" href="{{ url_for('edit_client', client_id=contract.client_id) }}">Abrir cliente cadastrado</a></p>
+  <p><a class="text-link text-emerald-300 underline" href="{{ url_for('edit_client', client_id=contract.client_id) }}">{{ icon('users', 'inline-icon') }} Abrir cliente cadastrado</a></p>
   {% endif %}
   {% if can_write and clients %}
   <form method="post" class="flex flex-wrap items-end gap-3">
@@ -17,28 +18,28 @@
         <option value="">Sem cliente vinculado</option>
         {% for client in clients %}<option value="{{ client.id }}" {{ 'selected' if contract.client_id == client.id else '' }}>{{ client.name }}</option>{% endfor %}
       </select></div>
-    <button type="submit" class="if-btn if-btn-secondary">Salvar vínculo</button>
+    <button type="submit" class="if-btn if-btn-secondary">{{ icon('compare') }}<span>Salvar vínculo</span></button>
   </form>
   {% endif %}
   {% if contract.scope %}<p class="text-slate-300">{{ contract.scope }}</p>{% endif %}
   <p class="text-sm text-slate-400">Valor original por vencimento de {{ contract.monthly_cents|reais|currency }} · {{ contract.months }} vencimento(s) a partir de {{ contract.first_due_on }}</p>
   {% if previous %}
-  <p><a class="text-emerald-300 underline" href="{{ url_for('contract_detail', contract_id=previous.previous_id) }}">Ver contrato anterior</a></p>
+  <p><a class="text-link text-emerald-300 underline" href="{{ url_for('contract_detail', contract_id=previous.previous_id) }}">{{ icon('back', 'inline-icon') }} Ver contrato anterior</a></p>
   {% endif %}
   {% for renewal in renewals %}
-  <p><a class="text-emerald-300 underline" href="{{ url_for('contract_detail', contract_id=renewal.id) }}">Renovação a partir de {{ renewal.first_due_on }}</a> · {{ {'proposal': 'Proposta', 'active': 'Ativada', 'ended': 'Encerrada'}[renewal.state] }}</p>
+  <p><a class="text-link text-emerald-300 underline" href="{{ url_for('contract_detail', contract_id=renewal.id) }}">{{ icon('refresh', 'inline-icon') }} Renovação a partir de {{ renewal.first_due_on }}</a> · {{ {'proposal': 'Proposta', 'active': 'Ativada', 'ended': 'Encerrada'}[renewal.state] }}</p>
   {% endfor %}
   {% if can_write and contract.state != 'ended' %}
   <div class="flex flex-wrap gap-3">
     {% if contract.state == 'proposal' %}
     <form method="post">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="activate">
-      <button type="submit" class="if-btn if-btn-primary">Ativar contrato</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('plan') }}<span>Ativar contrato</span></button>
     </form>
     {% endif %}
     <form method="post" data-confirm="Encerrar este registro? Recebíveis futuros sem liquidação sairão da projeção.">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="end">
-      <button type="submit" class="if-btn if-btn-secondary">Encerrar registro</button>
+      <button type="submit" class="if-btn if-btn-secondary">{{ icon('close') }}<span>Encerrar registro</span></button>
     </form>
   </div>
   {% endif %}
@@ -46,7 +47,7 @@
   <h2 class="text-lg font-semibold">Recebíveis do contrato</h2>
   <ul class="space-y-2">
     {% for row in rows %}
-    <li><a class="text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=row.id) }}">{{ row.due_on }} · {{ row.amount_cents|reais|currency }}</a>{% if row.canceled_on %} · Cancelado{% endif %}</li>
+    <li><a class="text-link text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=row.id) }}">{{ icon('calendar', 'inline-icon') }} {{ row.due_on }} · {{ row.amount_cents|reais|currency }}</a>{% if row.canceled_on %} · Cancelado{% endif %}</li>
     {% endfor %}
   </ul>
   {% endif %}
@@ -70,7 +71,7 @@
         <input id="effective-on" name="effective_on" type="date" min="{{ today }}" value="{{ today }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
       <div><label for="adjustment-price" class="block text-sm mb-2">Novo valor por vencimento em reais</label>
         <input id="adjustment-price" name="price" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
-      <button type="submit" class="if-btn if-btn-primary">Aplicar reajuste</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('refresh') }}<span>Aplicar reajuste</span></button>
     </form>
   </section>
   {% endif %}
@@ -88,7 +89,7 @@
         <input id="renewal-months" name="months" type="number" min="1" max="36" value="{{ contract.months }}" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
       <div><label for="renewal-price" class="block text-sm mb-2">Valor por vencimento em reais</label>
         <input id="renewal-price" name="price" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
-      <button type="submit" class="if-btn if-btn-primary">Criar proposta de renovação</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('plan') }}<span>Criar proposta de renovação</span></button>
     </form>
   </section>
   {% endif %}

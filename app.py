@@ -33,7 +33,7 @@ from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery
 from core.database_backup import backup_database
 from core.planning import compare_debt_payment, compare_debt_strategies, parse_number, project_investment, recovery_scenario, service_price
 from core import workspaces as workspace_store
-from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, crisis, investments, payroll, recurrences, search, statement_import, tax_register
+from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, crisis, investments, payroll, recurrences, search, statement_import, tax_register, updates
 from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
 from core.fiscal import PGDAS_MANUAL, RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced, simulate_grouped_das
 
@@ -163,7 +163,7 @@ WRITE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
 WRITE_EXEMPT_ENDPOINTS = {
     'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'das_grouped', 'planning', 'debt_strategies',
     'workspaces', 'workspace_members', 'workspace_transfers', 'reverse_workspace_transfer',
-    'owner_tax_estimates',
+    'owner_tax_estimates', 'about',
 }
 UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
     'logout', 'users', 'approve_user', 'delete_user', 'update_user_username', 'update_user_role',
@@ -1442,6 +1442,16 @@ def inject_globals() -> dict[str, Any]:
     }
 
 
+@app.errorhandler(403)
+@app.errorhandler(404)
+def page_unavailable(error):
+    message = (
+        'Sua conta não tem acesso a esta página.'
+        if error.code == 403 else 'A página solicitada não está disponível.'
+    )
+    return render_template('page_unavailable.html', message=message), error.code
+
+
 @app.route('/login', methods=['GET', 'POST'])
 def login() -> str:
     if get_current_user() is not None:
@@ -1842,7 +1852,7 @@ def dashboard() -> str:
     )
 
 
-@app.route('/about')
+@app.route('/about', methods=['GET', 'POST'])
 def about() -> str:
     authors = [
         {
@@ -1851,7 +1861,8 @@ def about() -> str:
         }
         for author in AUTHORS
     ]
-    return render_template('about.html', authors=authors, version=APP_VERSION)
+    update = updates.check_for_update(APP_VERSION) if request.method == 'POST' else None
+    return render_template('about.html', authors=authors, version=APP_VERSION, update=update)
 
 
 @app.route('/company', methods=['GET', 'POST'])

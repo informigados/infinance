@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon %}
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Conciliação · INFinance{% endblock %}
 {% block content %}
 <div class="space-y-6">
   <section>
-    <a class="text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">Voltar às contas</a>
+    <a class="action-link text-emerald-300 underline" href="{{ url_for('cash_accounts') }}">{{ icon('back') }}<span>Voltar às contas</span></a>
     <h1 class="if-form-title mt-3">Conciliação bancária</h1>
     <p class="if-form-subtitle">Importe extratos CSV ou OFX para conferir lançamentos da mesma conta. A conciliação aceita diferenças de data e valor sem alterar o saldo.</p>
   </section>
@@ -32,7 +33,7 @@
           <input id="{{ key }}-column" name="{{ key }}_column" value="{{ default }}" maxlength="120" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
         {% endfor %}
       </fieldset>
-      <button type="submit" class="if-btn if-btn-primary">Conferir linhas</button>
+      <button type="submit" class="if-btn if-btn-primary">{{ icon('search') }}<span>Conferir linhas</span></button>
     </form>
   </section>
   {% elif can_write %}
@@ -43,7 +44,7 @@
     <ul class="space-y-3 mt-4">
       {% for batch in batches %}
       <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
-        <a class="text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">{{ batch.account }} · Lote {{ batch.id }}</a>
+        <a class="text-link text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">{{ icon('contract', 'inline-icon') }} {{ batch.account }} · Lote {{ batch.id }}</a>
         <span class="ml-2 text-sm text-slate-400">{{ {'preview': 'Em conferência', 'confirmed': 'Importado', 'reversed': 'Retirado'}[batch.state] }}</span>
       </li>
       {% else %}<li class="text-slate-400">Nenhum extrato importado.</li>{% endfor %}

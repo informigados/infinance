@@ -1,12 +1,13 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon, notice %}
 {% from 'account_fields.html' import field %}
 {% block title %}Pró-labore e lucros · INFinance{% endblock %}
 {% block content %}
 <section class="max-w-5xl mx-auto space-y-5">
-  <a class="text-emerald-300 underline" href="{{ url_for('das_advanced') }}">Voltar ao DAS/Fator R</a>
+  <a class="action-link text-emerald-300 underline" href="{{ url_for('das_advanced') }}">{{ icon('back') }}<span>Voltar ao DAS/Fator R</span></a>
   <h1 class="if-form-title">Pró-labore e retenção sobre lucros</h1>
   <p class="if-form-subtitle">Estimativas mensais para pessoa física residente no Brasil e uma empresa pagadora, nas competências de {{ year }}.</p>
-  {% if error %}<p role="alert" class="text-rose-300">{{ error }}</p>{% endif %}
+  {% if error %}{{ notice('error', 'warning', error) }}{% endif %}
   <div class="grid lg:grid-cols-2 gap-4">
     {% for key, title in [('payroll', 'Pró-labore'), ('dividends', 'Distribuição de lucros')] %}
     <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
@@ -24,7 +25,7 @@
         {% for name, label, optional in inputs %}
           {{ field(name, label, value=fields[name] or ('0' if name == 'dependents' else ''), maxlength=20, required=not optional) }}
         {% endfor %}
-        <button type="submit" class="if-btn if-btn-primary">Calcular {{ title|lower }}</button>
+        <button type="submit" class="if-btn if-btn-primary">{{ icon('calc') }}<span>Calcular {{ title|lower }}</span></button>
       </form>
       {% if result and mode == key %}
       <dl class="space-y-2 border-t border-slate-800 pt-4">
@@ -36,9 +37,9 @@
       {% endif %}
       <p class="text-sm text-slate-300">
         {% if key == 'payroll' %}
-        <a class="text-emerald-300 underline" href="{{ ir_source }}" target="_blank" rel="noopener noreferrer">Tabela mensal da Receita Federal</a> · <a class="text-emerald-300 underline" href="{{ inss_source }}" target="_blank" rel="noopener noreferrer">Limites de contribuição do INSS</a>
+        <a class="action-link text-emerald-300 underline" href="{{ ir_source }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }}<span>Tabela mensal da Receita Federal</span></a> · <a class="action-link text-emerald-300 underline" href="{{ inss_source }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }}<span>Limites de contribuição do INSS</span></a>
         {% else %}
-        <a class="text-emerald-300 underline" href="{{ dividend_source }}" target="_blank" rel="noopener noreferrer">Lei nº 15.270/2025</a>
+        <a class="action-link text-emerald-300 underline" href="{{ dividend_source }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }}<span>Lei nº 15.270/2025</span></a>
         {% endif %}
       </p>
     </section>

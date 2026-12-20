@@ -1,11 +1,12 @@
 {% extends 'base.html' %}
+{% from 'ui.html' import icon, notice %}
 {% block title %}Simulação de receitas por anexo · INFinance{% endblock %}
 {% block content %}
 <section class="max-w-4xl mx-auto space-y-5">
-  <a class="text-emerald-300 underline" href="{{ url_for('das_advanced') }}">Voltar ao DAS/Fator R</a>
+  <a class="action-link text-emerald-300 underline" href="{{ url_for('das_advanced') }}">{{ icon('back') }}<span>Voltar ao DAS/Fator R</span></a>
   <h1 class="if-form-title">Simulação de receitas por anexo</h1>
   <p class="if-form-subtitle">Estime o DAS de {{ rule_year }} por competência para receitas ordinárias do mercado interno. Informe a classificação conferida com a contabilidade e use o PGDAS-D para a apuração oficial.</p>
-  <p class="text-sm text-slate-300">A estimativa cobre os anexos I a V e o Fator R. Exportações, retenções, substituição tributária, regimes especiais e regras posteriores a {{ rule_year }} exigem cálculo próprio. <a href="{{ official_manual }}" target="_blank" rel="noopener noreferrer" class="text-emerald-300 underline">Manual do PGDAS-D</a></p>
+  <p class="text-sm text-slate-300">A estimativa cobre os anexos I a V e o Fator R. Exportações, retenções, substituição tributária, regimes especiais e regras posteriores a {{ rule_year }} exigem cálculo próprio. <a href="{{ official_manual }}" target="_blank" rel="noopener noreferrer" class="action-link text-emerald-300 underline">{{ icon('external') }}<span>Manual do PGDAS-D</span></a></p>
   <form method="post" class="if-form space-y-5 rounded-2xl bg-slate-900 border border-slate-800 p-5">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <div class="grid sm:grid-cols-2 gap-4">
@@ -29,10 +30,10 @@
       {% endfor %}
       </div>
     </fieldset>
-    <button type="submit" class="if-btn if-btn-primary">Calcular estimativa</button>
+    <button type="submit" class="if-btn if-btn-primary">{{ icon('calc') }}<span>Calcular estimativa</span></button>
   </form>
   {% if error %}
-  <p role="alert" class="text-rose-300">{{ error }}</p>
+  {{ notice('error', 'warning', error) }}
   {% elif result %}
   <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
     <h2 class="text-lg font-semibold">DAS estimado de {{ result.total|currency }}</h2>

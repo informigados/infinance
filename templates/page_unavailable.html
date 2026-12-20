@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import icon %}
+{% block title %}Página indisponível · INFinance{% endblock %}
+{% block content %}
+<section class="w-full max-w-lg mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6 space-y-5">
+  <div>
+    <h1 class="if-form-title">Página indisponível</h1>
+    <p class="if-form-subtitle">{{ message }}</p>
+  </div>
+  <a class="action-link if-btn if-btn-primary" href="{{ url_for('dashboard') if current_user else url_for('login') }}">
+    {{ icon('back') }}<span>{{ 'Voltar ao painel' if current_user else 'Ir para o login' }}</span>
+  </a>
+</section>
+{% endblock %}

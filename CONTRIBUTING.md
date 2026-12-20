@@ -52,8 +52,8 @@ infinance.bat
 - Evite duplicação de lógica de negócio.
 - Preserve compatibilidade com banco SQLite atual (`infinance.db`).
 - Em formulários POST, mantenha proteção CSRF.
-- Em alterações visuais, preserve o padrão premium/responsivo do sistema.
-- Mantenha textos e labels em **português do Brasil**.
+- Em alterações visuais, reutilize os estilos de `static/app.css`, os componentes de `templates/ui.html` e os ícones de `templates/icon_sprite.html`. Confira os dois temas.
+- Mantenha textos e rótulos em **português do Brasil**.
 
 <a id="checklist-antes-de-abrir-pr"></a>
 ## ✅ Checklist antes de abrir PR 
@@ -70,9 +70,9 @@ infinance.bat
   - [ ] DAS/Fator R
   - [ ] Simulador
 - [ ] Exportações validadas (CSV/XLSX/TXT/PDF) para a área alterada.
-- [ ] Sem regressão visual em desktop e mobile.
+- [ ] Telas alteradas conferidas por teclado, nos dois temas, em desktop e em telas estreitas a partir de 320 px.
 - [ ] Segurança preservada (CSRF, headers, sessão).
-- [ ] Documentação atualizada (`README.md`, se aplicável).
+- [ ] `README.md` e `CHANGELOG.md` atualizados quando houver mudanças para quem usa o sistema.
 
 <a id="diretrizes-de-pull-request"></a>
 ## 📌 Diretrizes de Pull Request 

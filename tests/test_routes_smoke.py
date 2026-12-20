@@ -1,6 +1,7 @@
 import json
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 from tests.support import configure_test_data
 
@@ -11,6 +12,7 @@ from app import (
     get_user_by_username, month_to_date_range,
 )
 from werkzeug.security import generate_password_hash
+from core.updates import UpdateCheck
 
 
 class RoutesSmokeTest(unittest.TestCase):
@@ -123,6 +125,23 @@ class RoutesSmokeTest(unittest.TestCase):
             self.assertEqual(response.mimetype, 'image/svg+xml')
         finally:
             response.close()
+
+    @patch('core.updates.check_for_update', return_value=UpdateCheck(
+        'available', '1.10.0', 'https://github.com/informigados/infinance/releases/tag/v1.10.0',
+    ))
+    def test_update_check_is_explicit_and_available_to_read_only_users(self, check):
+        self.login_with_identity(self.viewer_id, self.viewer_username, self.viewer_role)
+        initial = self.client.get('/about').get_data(as_text=True)
+        self.assertIn('<meta name="author" content="INformigados">', initial)
+        self.assertIn('<link rel="author" href="https://informigados.com.br/">', initial)
+        self.client.post('/about', data={'_csrf_token': 'incorreto'})
+        check.assert_not_called()
+        response = self.client.post('/about', data={'_csrf_token': 'test-csrf-token'})
+        self.assertEqual(response.status_code, 200)
+        checked = response.get_data(as_text=True)
+        self.assertIn('Uma nova versão está disponível.', checked)
+        self.assertIn('Ver versão 1.10.0', checked)
+        check.assert_called_once_with(APP_VERSION)
 
     def test_security_headers(self):
         response = self.client.get('/')
