@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% block title %}Dashboard · INFinance{% endblock %}
 {% block content %}
 <div class="space-y-8">
@@ -36,34 +36,17 @@
     ] %}
     <dl class="metric-grid">
       {% for label, value, glyph, tone in metrics %}
-      <div class="metric-card{% if tone %} metric-{{ tone }}{% endif %}">
-        {{ icon(glyph, 'metric-watermark') }}
-        <dt>{{ icon(glyph, 'metric-icon') }}<span>{{ label }}</span></dt>
-        <dd>{{ value|currency }}</dd>
-      </div>
+      {{ metric(label, value|currency, glyph, tone) }}
       {% endfor %}
     </dl>
   </section>
 
-  <section class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Recebido via PJ</p>
-      <p class="text-2xl font-bold mt-2">{{ totals.pj_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Recebido via PF</p>
-      <p class="text-2xl font-bold mt-2">{{ totals.pf_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Notas emitidas</p>
-      <p class="text-2xl font-bold mt-2">{{ totals.invoice_count }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Base ativa</p>
-      <p class="text-xl font-bold mt-2">{{ client_total }} clientes</p>
-      <p class="text-slate-400">{{ service_total }} serviços · {{ expense_total_count }} despesas</p>
-    </div>
-  </section>
+  <dl class="metric-grid" aria-label="Recebimentos e atividade">
+    {{ metric('Recebido via PJ', totals.pj_total|currency, 'building') }}
+    {{ metric('Recebido via PF', totals.pf_total|currency, 'person') }}
+    {{ metric('Notas emitidas', totals.invoice_count, 'receipt') }}
+    {{ metric('Base ativa', client_total ~ ' clientes', 'users', detail=service_total ~ ' serviços · ' ~ expense_total_count ~ ' despesas') }}
+  </dl>
 
   <section class="grid lg:grid-cols-3 gap-4">
     <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5 lg:col-span-1">

@@ -1,5 +1,5 @@
 {% from 'ui.html' import icon, notice %}
-{% from 'navigation.html' import navigation, session_actions, workspace_tools with context %}
+{% from 'navigation.html' import navigation, session_actions, theme_switch, workspace_tools with context %}
 <!doctype html>
 <html lang="pt-BR" data-theme="{{ current_user.theme if current_user else 'dark' }}">
 <head>
@@ -31,9 +31,12 @@
             {{ workspace_tools() }}
             <div class="header-session">{{ session_actions() }}</div>
           </div>
-          <button id="menu-toggle" type="button" class="nav-link mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-menu-panel">
-            {{ icon('menu') }}<span>Menu</span>
-          </button>
+          <div class="mobile-header-tools">
+            {{ theme_switch() }}
+            <button id="menu-toggle" type="button" class="nav-link mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-menu-panel">
+              {{ icon('menu') }}<span>Menu</span>
+            </button>
+          </div>
           {% endif %}
         </div>
         {% if current_user %}
@@ -48,6 +51,7 @@
     </header>
 
     {% if current_user %}
+    <p id="theme-feedback" class="theme-feedback" role="status"></p>
     <div id="mobile-menu-overlay" class="mobile-menu-overlay opacity-0 pointer-events-none"></div>
     <aside id="mobile-menu-panel" inert role="dialog" aria-modal="true" aria-label="Menu de navegação" class="mobile-menu-panel translate-x-full">
       <div class="drawer-heading">

@@ -2,7 +2,7 @@
 {% from 'ui.html' import icon, notice %}
 {% block title %}Conciliar lançamento · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-xl mx-auto space-y-5">
+<section class="space-y-5">
   <a class="action-link text-emerald-300 underline" href="{{ url_for('statement_batch', batch_id=batch.id) }}">{{ icon('back') }}<span>Voltar ao extrato</span></a>
   <h1 class="if-form-title">Conciliar lançamento</h1>
   <p>{{ entry.date_posted }} · {{ entry.amount_cents|reais|currency }} · {{ entry.description }}</p>

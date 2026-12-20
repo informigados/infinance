@@ -8,7 +8,7 @@ from datetime import date
 from pathlib import Path
 from threading import Thread
 
-from PySide6.QtCore import QLockFile, QSettings, QTimer, QUrl
+from PySide6.QtCore import QObject, QLockFile, QSettings, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -43,10 +43,15 @@ def save_download(download, window):
         download.accept()
 
 
-class DesktopReminders:
+class DesktopReminders(QObject):
+    preference_changed = Signal()
+
     def __init__(self, page, window, data_dir):
+        super().__init__(window)
         self.page = page
-        self.settings = QSettings(str(data_dir / 'desktop.ini'), QSettings.Format.IniFormat)
+        self.settings_file = str(data_dir / 'desktop.ini')
+        self.settings = self.open_settings()
+        self.available = QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages()
         self.tray = QSystemTrayIcon(window.windowIcon(), window)
         self.tray.setToolTip('INFinance')
         def focus_window():
@@ -60,19 +65,27 @@ class DesktopReminders:
         self.timer.setInterval(60_000)
         self.timer.timeout.connect(self.poll)
         self.page.loadFinished.connect(lambda ok: self.poll() if ok else None)
-        menu = window.menuBar().addMenu('Notificações')
-        action = menu.addAction('Lembrar vencimentos enquanto o INFinance estiver aberto')
-        action.setCheckable(True)
-        action.setEnabled(QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages())
-        action.setChecked(self.settings.value('reminders/enabled', False, type=bool) and action.isEnabled())
-        action.toggled.connect(self.set_enabled)
-        self.update_timer(action.isChecked())
+        self.preference_changed.connect(self.apply_preference, Qt.ConnectionType.QueuedConnection)
+        self.apply_preference()
 
-    def set_enabled(self, enabled):
-        self.settings.setValue('reminders/enabled', enabled)
-        self.update_timer(enabled)
+    def open_settings(self):
+        return QSettings(self.settings_file, QSettings.Format.IniFormat)
 
-    def update_timer(self, enabled):
+    def is_enabled(self):
+        return self.available and self.open_settings().value('reminders/enabled', False, type=bool)
+
+    def save_enabled(self, enabled):
+        settings = self.open_settings()
+        settings.setValue('reminders/enabled', enabled)
+        settings.sync()
+        if settings.status() != QSettings.Status.NoError:
+            return False
+        self.preference_changed.emit()
+        return True
+
+    @Slot()
+    def apply_preference(self):
+        enabled = self.is_enabled()
         self.tray.setVisible(enabled)
         if enabled:
             self.timer.start()
@@ -145,7 +158,6 @@ def main():
     app.config.update(TRUSTED_HOSTS=['127.0.0.1'], ALLOW_LOCAL_SETUP=True, INFINANCE_DESKTOP=True)
     server = create_server(app, host='127.0.0.1', port=0, threads=4, clear_untrusted_proxy_headers=True)
     server_thread = Thread(target=server.run, name='INFinance HTTP', daemon=True)
-    server_thread.start()
     origin = QUrl(f'http://127.0.0.1:{server.effective_port}/')
 
     window = QMainWindow()
@@ -161,6 +173,8 @@ def main():
     view.setPage(page)
     window.setCentralWidget(view)
     reminders = DesktopReminders(page, window, DATA_DIR) if not smoke_test else None
+    app.config['DESKTOP_REMINDERS'] = reminders
+    server_thread.start()
     window.show()
 
     if smoke_test:

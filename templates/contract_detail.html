@@ -2,7 +2,7 @@
 {% from 'ui.html' import icon %}
 {% block title %}Contrato · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-3xl mx-auto space-y-5">
+<section class="space-y-5">
   <a class="action-link text-emerald-300 underline" href="{{ url_for('contracts') }}">{{ icon('back') }}<span>Voltar aos contratos</span></a>
   <h1 class="if-form-title">{{ contract.name }}</h1>
   <p class="break-words">{{ contract.client_name }} · {{ {'proposal': 'Proposta', 'active': 'Ativado', 'ended': 'Encerrado'}[contract.state] }}</p>

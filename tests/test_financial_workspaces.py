@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from tests.support import TEST_PASSWORD, configure_test_data
@@ -58,6 +58,83 @@ class FinancialWorkspaces(unittest.TestCase):
 
     def open_space_database(self, root):
         return closing(finance.connect_db(self.database.parent / 'espacos' / f'{root.split("/")[-1]}.db', existing=True))
+
+    def test_budget_average_uses_recorded_months_in_the_selected_workspace(self):
+        personal = self.space('Orçamento pessoal', 'PF')
+        business = self.space('Orçamento da empresa', 'PJ')
+        current = date.today().replace(day=1)
+        previous, third = (plus_months(current, offset).isoformat() for offset in (-1, -3))
+        for root, day, amount in [
+            (personal, previous, '12.34'),
+            (personal, third, '12.35'),
+            (personal, self.today, '100'),
+            (business, previous, '999'),
+        ]:
+            self.post(self.admin, root + '/expenses', description='Despesa fictícia',
+                      category='operacional', amount=amount, date_incurred=day)
+        response = self.admin.get(personal + '/orcamento')
+        page = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Mês em andamento', page)
+        self.assertIn('R$ 12,35', page)
+        self.assertIn('2 de 3 meses com registros', page)
+        self.assertIn('Sem histórico', page)
+        self.assertNotIn('R$ 999,00', page)
+        future = plus_months(current, 1).isoformat()[:7]
+        planned = self.admin.get(personal + '/orcamento?month=' + future).get_data(as_text=True)
+        self.assertIn('Mês futuro', planned)
+        self.assertIn('R$ 12,35', planned)
+        self.assertNotIn('R$ 100,00', planned)
+
+    def test_theme_switch_persists_for_a_reader_and_rejects_invalid_requests(self):
+        endpoint = '/account/theme'
+        headers = {'Accept': 'application/json'}
+        invalid_csrf = self.viewer.post(endpoint, data={'theme': 'light'}, headers=headers)
+        self.assertEqual(invalid_csrf.status_code, 302)
+        with self.viewer.session_transaction() as session:
+            csrf = session['_csrf_token']
+        invalid_theme = self.viewer.post(endpoint, data={'theme': 'contrast', '_csrf_token': csrf}, headers=headers)
+        self.assertEqual(invalid_theme.status_code, 400)
+        response = self.viewer.post(endpoint, data={'theme': 'light', '_csrf_token': csrf}, headers=headers)
+        self.assertEqual(response.json, {'theme': 'light'})
+        self.assertIn('data-theme="light"', self.viewer.get('/reports/monthly').get_data(as_text=True))
+        self.assertIn('data-theme="dark"', self.admin.get('/').get_data(as_text=True))
+        fallback = self.post(self.viewer, endpoint, theme='dark')
+        self.assertEqual(fallback.status_code, 303)
+        self.assertEqual(fallback.location, '/account')
+        self.assertIn('data-theme="dark"', self.viewer.get('/').get_data(as_text=True))
+
+    def test_desktop_notification_settings_require_session_and_csrf(self):
+        endpoint = '/settings/notifications'
+        ordinary_page = self.viewer.get('/').get_data(as_text=True)
+        self.assertNotIn(endpoint, ordinary_page)
+        self.assertEqual(self.viewer.get(endpoint).status_code, 404)
+
+        reminders = Mock(available=True)
+        reminders.is_enabled.return_value = True
+        reminders.save_enabled.return_value = True
+        with patch.dict(finance.app.config, INFINANCE_DESKTOP=True, DESKTOP_REMINDERS=reminders):
+            guest = finance.app.test_client()
+            self.assertEqual(guest.get(endpoint).location, '/login')
+            response = self.viewer.get(endpoint)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('name="enabled" value="1" aria-describedby="reminders-description" class="w-5 h-5 shrink-0" checked',
+                          response.get_data(as_text=True))
+            self.assertIn(endpoint, self.viewer.get('/alertas').get_data(as_text=True))
+            self.viewer.post(endpoint, data={'enabled': '1'})
+            reminders.save_enabled.assert_not_called()
+            self.assertEqual(self.post(self.viewer, endpoint, enabled='sim').status_code, 400)
+            response = self.post(self.viewer, endpoint)
+            self.assertEqual(response.status_code, 303)
+            self.assertEqual(response.location, endpoint)
+            reminders.save_enabled.assert_called_once_with(False)
+
+            reminders.available = False
+            page = self.viewer.get(endpoint).get_data(as_text=True)
+            self.assertIn('não oferece suporte a avisos', page)
+            self.assertNotIn('Salvar preferência', page)
+            self.post(self.viewer, endpoint, enabled='1')
+            reminders.save_enabled.assert_called_once()
 
     def test_private_workspaces_scope_records_reports_exports_and_writes(self):
         personal = self.space('Casa', 'PF')

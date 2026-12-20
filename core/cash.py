@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID, uuid4
 
 from flask import abort, flash, redirect, render_template, request, url_for
@@ -144,6 +145,19 @@ def category_spending(db, start, end):
     ''', (start, end) * 3))
 
 
+def budget_history(db, month, current_month, month_range):
+    first = date.fromisoformat(min(month, current_month) + '-01')
+    periods = {}
+    for _ in range(3):
+        if first == date.min:
+            break
+        previous = first - timedelta(days=1)
+        key = previous.isoformat()[:7]
+        periods[key] = category_spending(db, *month_range(key))
+        first = previous.replace(day=1)
+    return periods
+
+
 def request_key():
     request_id = request.form.get('request_id', '')
     try:
@@ -253,4 +267,16 @@ def register_routes(app, get_db, categories, parse_month, month_range, account_b
         start, end = month_range(month)
         actual = category_spending(db, start, end)
         plans = dict(db.execute('SELECT category, limit_cents FROM expense_budgets WHERE month = ?', (month,)))
-        return render_template('expense_budget.html', month=month, categories=categories, actual=actual, plans=plans)
+        current_month = date.today().isoformat()[:7]
+        history = budget_history(db, month, current_month, month_range)
+        averages = {}
+        for category in categories:
+            recorded = [spending[category] for spending in history.values() if category in spending]
+            if recorded:
+                average = (Decimal(sum(recorded)) / len(recorded)).to_integral_value(rounding=ROUND_HALF_UP)
+                averages[category] = (int(average), len(recorded))
+        return render_template(
+            'expense_budget.html', month=month, categories=categories, actual=actual, plans=plans,
+            history_months=sorted(history), averages=averages, current_month=current_month,
+            over_limit=sum(actual.get(category, 0) > limit for category, limit in plans.items()),
+        )

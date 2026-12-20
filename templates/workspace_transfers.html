@@ -1,13 +1,13 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% block title %}Transferências entre espaços · INFinance{% endblock %}
 {% block content %}
-<div class="max-w-4xl mx-auto space-y-6">
+<div class="space-y-6">
   <section>
     <a class="action-link text-emerald-300 underline" href="{{ url_for('workspaces') }}">{{ icon('back') }}<span>Voltar aos espaços</span></a>
     <h1 class="if-form-title mt-3">Saldos consolidados</h1>
     <p class="if-form-subtitle">Soma das contas dos espaços de sua titularidade, incluindo o efeito da transferência nos dois lados.</p>
-    <p class="text-2xl font-bold">{{ balance|currency }}</p>
+    <dl class="mt-4">{{ metric('Saldo consolidado', balance|currency, 'space') }}</dl>
     <ul class="grid sm:grid-cols-2 gap-3 mt-4">
       {% for space, accounts in options %}
       <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">

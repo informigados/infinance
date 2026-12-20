@@ -1,22 +1,16 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% from 'account_fields.html' import field %}
 {% block title %}Dívida · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto space-y-5">
+<section class="space-y-5">
   <a class="action-link text-emerald-300 underline" href="{{ url_for('debts') }}">{{ icon('back') }}<span>Voltar às dívidas</span></a>
   <h1 class="if-form-title">{{ debt.label }}</h1>
   <p>{{ debt.creditor }} · Principal original {{ debt.original_cents|reais|currency }}{% if debt.annual_cet %} · CET anual informado {{ debt.annual_cet }}{% endif %}</p>
   {% if debt.notes %}<p class="text-sm text-slate-400">{{ debt.notes }}</p>{% endif %}
-  <dl class="grid sm:grid-cols-2 gap-3">
-    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4">
-      <dt>Valor para quitação informado</dt>
-      <dd class="font-semibold">{{ debt.payoff_cents|reais|currency if debt.payoff_cents is not none else 'Sem valor informado' }}</dd>
-      {% if debt.payoff_date %}<p class="text-sm text-slate-400">Posição em {{ debt.payoff_date }}</p>{% endif %}
-    </div>
-    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4">
-      <dt>Soma dos valores em aberto no cronograma</dt><dd class="font-semibold">{{ total|reais|currency }}</dd>
-    </div>
+  <dl class="metric-grid">
+    {{ metric('Valor para quitação informado', debt.payoff_cents|reais|currency if debt.payoff_cents is not none else 'Sem valor informado', 'debt', detail=('Posição em ' ~ debt.payoff_date) if debt.payoff_date else '') }}
+    {{ metric('Soma dos valores em aberto no cronograma', total|reais|currency, 'calendar') }}
   </dl>
   <h2 class="text-lg font-semibold">Cronograma informado</h2>
   <ul class="space-y-2">

@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% block title %}Planejamento · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-3xl mx-auto space-y-5">
+<section class="space-y-5">
   <h1 class="text-3xl font-bold">Planejamento</h1>
   <nav class="flex flex-wrap gap-2" aria-label="Simulações de planejamento">
     <a href="{{ url_for('planning', scenario='recovery') }}" class="action-link if-btn {{ 'if-btn-primary' if selected == 'recovery' else 'if-btn-secondary' }}" {% if selected == 'recovery' %}aria-current="page"{% endif %}>{{ icon('plan') }}<span>Recuperação financeira</span></a>
@@ -32,14 +32,12 @@
   {% if result %}
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5" aria-labelledby="scenario-result">
     <h2 id="scenario-result" class="if-form-title">Resultado estimado</h2>
-    <dl class="mt-4 grid sm:grid-cols-2 gap-4">
+    {% set result_icons = {'revenue': 'income', 'before_debt': 'wallet', 'balance': 'coins', 'gap': 'target', 'reserve_gap': 'target'} %}
+    <dl class="metric-grid mt-4">
       {% for key, label in result_labels.items() %}
-      <div class="rounded-xl bg-slate-950 p-4">
-        <dt class="text-sm text-slate-400">{{ label }}</dt>
-        <dd class="mt-1 text-xl font-bold {{ 'text-rose-300' if result[key] < 0 or (key == 'reserve_gap' and result[key] > 0) else 'text-emerald-200' }}">
-          {{ result[key] ~ ' meses' if key.endswith('_months') else result[key]|currency }}
-        </dd>
-      </div>
+      {% set value = result[key] %}
+      {% set negative = value < 0 or (key == 'reserve_gap' and value > 0) %}
+      {{ metric(label, value ~ ' meses' if key.endswith('_months') else value|currency, 'calendar' if key.endswith('_months') else result_icons.get(key, 'chart'), 'negative' if negative else '') }}
       {% endfor %}
     </dl>
   </section>

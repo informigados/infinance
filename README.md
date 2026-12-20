@@ -9,16 +9,15 @@ Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, d
 [![CI](https://github.com/INformigados/infinance/actions/workflows/ci.yml/badge.svg)](https://github.com/INformigados/infinance/actions/workflows/ci.yml)
 [![Exportações](https://img.shields.io/badge/Exportações-CSV%20%7C%20XLSX%20%7C%20TXT%20%7C%20PDF-0F766E)](#exportacoes-inteligentes)
 [![Licença](https://img.shields.io/badge/Licença-MIT-16A34A)](#licenca)
+[![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/infinance)
 
-Versão **1.2.0**. Consulte o [histórico de alterações](CHANGELOG.md).
-
-[DeepWiki do projeto](https://deepwiki.com/informigados/infinance)
+Versão **1.3.0**. Consulte o [histórico de alterações](CHANGELOG.md).
 
 ## Painel executivo
 
 ![Painel executivo do INFinance em tema escuro, com indicadores de caixa, receitas, impostos e despesas](.github/assets/infinance-dashboard.png)
 
-*Captura do INFinance 1.2.0 com dados fictícios.*
+*Captura do INFinance 1.3.0 com dados fictícios.*
 
 ## 📚 Sumário
 
@@ -100,7 +99,7 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 ### Interface e UX
 
 - Layout responsivo (desktop, tablet e mobile).
-- Tema claro ou escuro em **Configurações → Minha conta → Aparência**, salvo por conta. O primeiro foco de teclado oferece um atalho para o conteúdo.
+- Tema claro ou escuro pelo seletor de sol e lua no cabeçalho ou em **Configurações → Minha conta → Aparência**. A escolha é salva por conta. O primeiro foco de teclado oferece um atalho para o conteúdo.
 - **Dashboard**, **Cadastros**, **Financeiro**, **Fiscal**, **Gestão** e **Configurações** compõem o menu principal, com submenus e indicação da página ativa.
 - O menu abre pelo botão **Menu** em telas estreitas. Os painéis de cadastro e simulação começam abertos e podem ser recolhidos pelo controle **Recolher painel**.
 - Logo única nos dois temas, com favicon, ícone do instalador e atalhos derivados do símbolo da marca.
@@ -338,7 +337,7 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Em **DAS/Fator R → Controle de DAS**, registre a previsão e depois informe o valor apurado, o vencimento e a referência. Registre o pagamento no compromisso vinculado e use o mesmo cadastro para retificar o total. Se já registrou um pagamento antigo em Despesas ou em outro compromisso, confira o lançamento existente antes de dar uma nova baixa.
 - Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido, concentração dos recebimentos registrados e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta.
 - Em **Agenda de vencimentos**, consulte o mês ou baixe um arquivo ICS dos compromissos em aberto. O arquivo inclui lembretes para um dia antes. Importe-o em um calendário compatível para receber os lembretes. O arquivo é uma cópia do mês selecionado. Mudanças feitas depois no INFinance exigem uma nova exportação e conferência no calendário. [Padrão iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
-- No aplicativo desktop, ative os lembretes no menu **Notificações** se o sistema tiver suporte a avisos na bandeja. Enquanto o aplicativo estiver aberto e autenticado, ele consulta o espaço exibido e avisa uma vez por dia sobre compromissos pendentes vencidos ou com vencimento até amanhã. O aviso fica genérico para preservar os dados.
+- No aplicativo desktop, abra **Configurações → Notificações** ou use o botão **Configurar notificações** em **Alertas e agenda**. Os lembretes exigem suporte a avisos na bandeja. Enquanto o aplicativo estiver aberto e autenticado, ele consulta o espaço exibido e avisa uma vez por dia sobre compromissos pendentes vencidos ou com vencimento até amanhã. O aviso fica genérico para preservar os dados.
 
 A migração v9 preserva os registros anteriores e acrescenta os dados de conciliação, planos de crise e carteiras. A migração guarda uma cópia anterior como `infinance-pre-v9-*.db` para a base principal e usa o identificador do espaço nas cópias privadas. Para restaurar toda a instalação, use um backup completo da mesma data para preservar permissões e transferências entre espaços.
 

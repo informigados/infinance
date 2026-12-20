@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Contas · INFinance{% endblock %}
 {% block content %}
@@ -7,22 +7,20 @@
   <section>
     <h1 class="if-form-title">Contas e transferências</h1>
     <p class="if-form-subtitle">Saldo das contas até hoje. Vincule entradas recebidas e despesas às respectivas contas.</p>
-    <a class="action-link if-btn if-btn-secondary" href="{{ url_for('bank_statements') }}">{{ icon('compare') }}<span>Conciliar extrato CSV ou OFX</span></a>
-    <div class="mt-4 rounded-2xl bg-slate-900 border border-slate-800 p-5">
-      <h2 class="text-sm text-slate-400">Saldo total registrado</h2>
-      <p class="text-2xl font-bold">{{ balance|currency }}</p>
-    </div>
-    <ul class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
+    <a class="action-link if-btn if-btn-secondary mt-4" href="{{ url_for('bank_statements') }}">{{ icon('compare') }}<span>Conciliar extrato CSV ou OFX</span></a>
+    <dl class="mt-4">
+      {{ metric('Saldo total registrado', balance|currency, 'wallet') }}
+    </dl>
+    {% if accounts %}
+    {% set account_icons = {'bank': 'bank', 'wallet': 'coins', 'reserve': 'target'} %}
+    <dl class="metric-grid mt-3" aria-label="Saldos por conta">
       {% for account in accounts %}
-      <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">
-        <strong>{{ account.name }}</strong>
-        <p class="text-sm text-slate-400">{{ kinds[account.kind] }} · BRL</p>
-        <p class="text-xl font-semibold">{{ account.balance_cents|reais|currency }}</p>
-      </li>
-      {% else %}
-      <li class="text-slate-400">Nenhuma conta cadastrada neste espaço.</li>
+      {{ metric(account.name, account.balance_cents|reais|currency, account_icons[account.kind], detail=kinds[account.kind] ~ ' · BRL') }}
       {% endfor %}
-    </ul>
+    </dl>
+    {% else %}
+    <p class="mt-3 text-slate-400">Nenhuma conta cadastrada neste espaço.</p>
+    {% endif %}
   </section>
   {% if can_write %}
   <div class="grid lg:grid-cols-2 gap-5">

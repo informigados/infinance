@@ -14,3 +14,10 @@
   {{ icon(glyph) }}<p>{{ message }}</p>
 </div>
 {%- endmacro %}
+
+{% macro metric(label, value, glyph, tone='', detail='') -%}
+<div class="metric-card{% if tone %} metric-{{ tone }}{% endif %}">
+  <dt>{{ icon(glyph, 'metric-icon') }}<span>{{ label }}</span></dt>
+  <dd>{{ icon(glyph, 'metric-watermark') }}{{ value }}{% if detail %}<span class="metric-detail">{{ detail }}</span>{% endif %}</dd>
+</div>
+{%- endmacro %}

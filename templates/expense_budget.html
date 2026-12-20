@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% block title %}Orçamento · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto space-y-5">
+<section class="space-y-5">
   <h1 class="if-form-title">Orçamento mensal</h1>
   <p class="if-form-subtitle">Compare o limite de cada categoria com as despesas registradas no mês.</p>
   <form method="get" class="flex flex-wrap items-end gap-3">
@@ -10,9 +10,21 @@
       <input id="budget-month" name="month" type="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
     <button type="submit" class="if-btn if-btn-secondary">{{ icon('search') }}<span>Consultar</span></button>
   </form>
-  <div class="overflow-x-auto rounded-2xl bg-slate-900 border border-slate-800 p-4" tabindex="0" role="region" aria-label="Comparação por categoria">
-    <table class="w-full min-w-[520px] text-left text-sm">
-      <thead><tr><th class="py-2">Categoria</th><th>Limite</th><th>Registrado</th><th>Disponível</th></tr></thead>
+  <dl class="metric-grid" aria-label="Resumo do orçamento">
+    {{ metric('Limites definidos', plans.values()|sum|reais|currency if plans else 'Sem limites', 'target') }}
+    {{ metric('Despesas registradas', actual.values()|sum|reais|currency if actual else 'Sem registros', 'expense') }}
+    {{ metric('Categorias acima do limite', over_limit, 'warning', 'negative' if over_limit else '') }}
+  </dl>
+  <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+    <h2 class="text-xl font-semibold">Comparação por categoria</h2>
+    {% if month == current_month %}<p class="text-sm text-slate-400">Mês em andamento. Os gastos ainda podem mudar.</p>{% endif %}
+    {% if month > current_month %}<p class="text-sm text-slate-400">Mês futuro. A média considera somente meses encerrados.</p>{% endif %}
+    {% if history_months %}
+    <p class="text-sm text-slate-400">A média usa os meses com lançamentos na categoria entre {{ history_months[0][5:] }}/{{ history_months[0][:4] }} e {{ history_months[-1][5:] }}/{{ history_months[-1][:4] }}.</p>
+    {% endif %}
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Comparação por categoria">
+    <table class="w-full min-w-[620px] text-left text-sm">
+      <thead><tr><th scope="col">Categoria</th><th scope="col">Limite</th><th scope="col">Registrado</th><th scope="col">Disponível</th><th scope="col">Média mensal</th></tr></thead>
       <tbody>
         {% for key, label in categories.items() %}
         {% set spent = actual.get(key, 0) %}
@@ -24,10 +36,19 @@
           <td {% if limit is not none and spent > limit %}class="text-rose-300"{% endif %}>
             {{ (limit - spent)|reais|currency if limit is not none else '—' }}
           </td>
+          <td>
+            {% if key in averages %}
+            <span>{{ averages[key][0]|reais|currency }}</span>
+            <span class="block text-xs text-slate-400">{{ averages[key][1] }} de {{ history_months|length }} meses com registros</span>
+            {% else %}
+            <span class="text-slate-400">Sem histórico</span>
+            {% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
   {% if can_write %}
   <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">

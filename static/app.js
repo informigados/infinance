@@ -209,6 +209,43 @@
     });
   }
 
+  function wireThemeSwitches() {
+    var forms = document.querySelectorAll('[data-theme-form]');
+    var feedback = document.getElementById('theme-feedback');
+    var saving = false;
+
+    forms.forEach(function (form) {
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        if (saving) return;
+        saving = true;
+        feedback.textContent = '';
+        var theme = form.elements.theme.value;
+        try {
+          var response = await fetch(form.action, {
+            method: 'POST',
+            body: new URLSearchParams(new FormData(form)),
+            headers: { Accept: 'application/json' },
+            redirect: 'error'
+          });
+          if (!response.ok || (await response.json()).theme !== theme) throw new Error();
+          var dark = theme === 'dark';
+          document.documentElement.dataset.theme = theme;
+          forms.forEach(function (switchForm) {
+            switchForm.elements.theme.value = dark ? 'light' : 'dark';
+            switchForm.querySelector('[role="switch"]').setAttribute('aria-checked', String(dark));
+          });
+          var accountTheme = document.getElementById('account-theme');
+          if (accountTheme) accountTheme.value = theme;
+        } catch {
+          feedback.textContent = 'Não foi possível salvar o tema. Tente novamente.';
+        } finally {
+          saving = false;
+        }
+      });
+    });
+  }
+
   function wireAuthorAvatarFallback() {
     document.querySelectorAll('[data-author-avatar-image]').forEach(function (image) {
       var fallback = image.parentElement && image.parentElement.querySelector('[data-author-avatar-fallback]');
@@ -236,6 +273,7 @@
     wireAuthorAvatarFallback();
     wireMobileMenu();
     wireDesktopNavigation();
+    wireThemeSwitches();
     bindLabelsToInputs();
   });
 })();

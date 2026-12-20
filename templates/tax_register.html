@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% block title %}Controle de DAS · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto space-y-5">
+<section class="space-y-5">
   <a class="action-link text-emerald-300 underline" href="{{ url_for('das_advanced') }}">{{ icon('back') }}<span>Voltar à simulação de DAS/Fator R</span></a>
   <h1 class="if-form-title">Controle de DAS</h1>
   <p class="text-sm text-slate-300">Acompanhe a previsão, o valor apurado e as baixas de cada competência no espaço atual. Use o portal oficial para declarar e emitir a guia.</p>
@@ -12,19 +12,13 @@
       <input id="das-month" type="month" name="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
     <button type="submit" class="if-btn if-btn-secondary">{{ icon('search') }}<span>Consultar competência</span></button>
   </form>
-  <dl class="grid sm:grid-cols-2 gap-3">
-    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Previsão</dt>
-      <dd>{{ estimate.amount_cents|reais|currency if estimate else 'Sem previsão' }}</dd></div>
-    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Apurado</dt>
-      <dd>{{ declared.amount_cents|reais|currency if declared else 'Sem apuração registrada' }}</dd></div>
-    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Liquidado</dt>
-      <dd>{{ paid|reais|currency }}</dd></div>
-    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4"><dt>Em aberto</dt>
-      <dd>{{ open_cents|reais|currency if declared else 'Aguardando apuração' }}</dd>
-      {% if declared and open_cents > 0 %}
-      <p class="text-sm">{{ 'Vencido em' if declared.due_on < today else 'Vence em' }} {{ declared.due_on }}</p>
-      {% endif %}
-    </div>
+  <dl class="metric-grid">
+    {{ metric('Previsão', estimate.amount_cents|reais|currency if estimate else 'Sem previsão', 'calc') }}
+    {{ metric('Apurado', declared.amount_cents|reais|currency if declared else 'Sem apuração registrada', 'receipt') }}
+    {{ metric('Liquidado', paid|reais|currency, 'check') }}
+    {% set overdue = declared and open_cents > 0 and declared.due_on < today %}
+    {% set due = (('Vencido em ' if overdue else 'Vence em ') ~ declared.due_on) if declared and open_cents > 0 else '' %}
+    {{ metric('Em aberto', open_cents|reais|currency if declared else 'Aguardando apuração', 'calendar', 'negative' if overdue else '', detail=due) }}
   </dl>
   {% if commitment_id %}
   <p><a class="text-link text-emerald-300 underline" href="{{ url_for('commitment_detail', commitment_id=commitment_id) }}">{{ icon('calendar', 'inline-icon') }} Abrir compromisso para ver ou registrar baixas</a></p>

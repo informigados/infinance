@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import icon, notice %}
+{% block title %}Notificações · INFinance{% endblock %}
+{% block content %}
+<section class="max-w-3xl space-y-5" aria-labelledby="notifications-title">
+  <div>
+    <h1 id="notifications-title" class="if-form-title">Notificações</h1>
+    <p class="if-form-subtitle">Escolha se o INFinance pode mostrar lembretes de vencimento neste computador.</p>
+  </div>
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 space-y-4" aria-labelledby="reminders-title">
+    <h2 id="reminders-title" class="flex items-center gap-2 text-xl font-semibold">{{ icon('bell') }}<span>Lembretes de vencimento</span></h2>
+    <p id="reminders-description" class="text-sm text-slate-400">Com o aplicativo aberto e sua sessão ativa, o aviso aparece na bandeja do sistema quando o espaço exibido tem compromissos pendentes vencidos ou com vencimento até amanhã.</p>
+    {% if available %}
+    <form method="post" class="space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div class="rounded-xl bg-slate-950 border border-slate-800 p-4">
+        <label class="flex items-center gap-3 font-semibold">
+          <input type="checkbox" name="enabled" value="1" aria-describedby="reminders-description" class="w-5 h-5 shrink-0" {% if enabled %}checked{% endif %}>
+          <span>Ativar lembretes de vencimento</span>
+        </label>
+      </div>
+      <button class="if-btn if-btn-primary" type="submit">{{ icon('save') }}<span>Salvar preferência</span></button>
+    </form>
+    {% else %}
+    {{ notice('info', 'info', 'Este ambiente não oferece suporte a avisos na bandeja do sistema.') }}
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

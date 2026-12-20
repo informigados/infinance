@@ -1,5 +1,5 @@
 ﻿{% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% block title %}Relatório Mensal · INFinance{% endblock %}
 {% block content %}
 <div class="space-y-6 mt-2">
@@ -26,37 +26,27 @@
     </div>
   </section>
 
-  <section class="grid md:grid-cols-2 xl:grid-cols-5 gap-4">
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Receita bruta</p>
-      <p class="text-2xl font-bold mt-2">{{ income_totals.gross_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Impostos estimados</p>
-      <p class="text-2xl font-bold mt-2">{{ income_totals.total_tax_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Receita líquida</p>
-      <p class="text-2xl font-bold mt-2">{{ income_totals.net_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
-      <p class="text-slate-400 text-sm">Despesas</p>
-      <p class="text-2xl font-bold mt-2">{{ expense_total|currency }}</p>
-    </div>
-    <div class="rounded-3xl {{ 'bg-emerald-950 border-emerald-800' if result_positive else 'bg-rose-950 border-rose-800' }} border p-5">
-      <p class="{{ 'text-emerald-300' if result_positive else 'text-rose-300' }} text-sm">Resultado operacional</p>
-      <p class="text-2xl font-bold mt-2 {{ 'text-white' if result_positive else 'text-rose-200' }}">{{ profit_after_expenses|currency }}</p>
-    </div>
-  </section>
+  <dl class="metric-grid" aria-label="Indicadores do mês">
+    {{ metric('Receita bruta', income_totals.gross_total|currency, 'income') }}
+    {{ metric('Impostos estimados', income_totals.total_tax_total|currency, 'receipt') }}
+    {{ metric('Receita líquida', income_totals.net_total|currency, 'coins') }}
+    {{ metric('Despesas', expense_total|currency, 'expense') }}
+    {{ metric('Resultado operacional', profit_after_expenses|currency, 'chart', 'positive' if result_positive else 'negative') }}
+  </dl>
 
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
     <h2 class="text-xl font-semibold">Caixa vinculado a contas</h2>
     <p class="text-sm text-slate-400 mt-2">Inclui liquidações de compromissos e de faturas. Transferências e saldos iniciais ficam fora deste quadro.</p>
-    <dl class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
+    {% set cash_icons = {
+      'Recebimentos operacionais': 'income',
+      'Pagamentos operacionais': 'expense',
+      'Caixa operacional líquido': 'wallet',
+      'Principal de empréstimos recebido': 'bank',
+      'Amortização de principal': 'debt'
+    } %}
+    <dl class="metric-grid mt-4">
       {% for label, value in cash_flow %}
-      <div class="rounded-xl bg-slate-950 p-4">
-        <dt class="text-sm text-slate-400">{{ label }}</dt><dd class="text-lg font-semibold">{{ value|currency }}</dd>
-      </div>
+      {{ metric(label, value|currency, cash_icons.get(label, 'coins')) }}
       {% endfor %}
     </dl>
   </section>
@@ -121,16 +111,15 @@
 
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5">
     <h2 class="text-xl font-semibold">Despesas por categoria</h2>
-    <div class="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+    {% if expense_by_category %}
+    <dl class="metric-grid mt-4">
       {% for key, value in expense_by_category.items() %}
-      <div class="rounded-2xl bg-slate-950 border border-slate-800 p-4">
-        <p class="text-slate-400 text-sm">{{ EXPENSE_CATEGORIES[key] if key in EXPENSE_CATEGORIES else key }}</p>
-        <p class="text-xl font-bold mt-1">{{ value|currency }}</p>
-      </div>
-      {% else %}
-      <p class="text-slate-400">Sem despesas para categorizar.</p>
+      {{ metric(EXPENSE_CATEGORIES.get(key, key), value|currency, 'expense') }}
       {% endfor %}
-    </div>
+    </dl>
+    {% else %}
+    <p class="mt-4 text-slate-400">Sem despesas para categorizar.</p>
+    {% endif %}
   </section>
 
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5">

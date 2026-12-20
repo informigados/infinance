@@ -3,7 +3,7 @@
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Liquidações · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-3xl mx-auto space-y-5">
+<section class="space-y-5">
   <p><a class="action-link text-emerald-300 underline" href="{{ url_for('commitments') }}">{{ icon('back') }}<span>Voltar aos compromissos</span></a></p>
   <h1 class="if-form-title">{{ item.label }}</h1>
   <p class="if-form-subtitle">Competência {{ item.competence }} · Vencimento {{ item.due_on }} · {{ 'Compromisso cancelado' if item.voided_on or item.canceled_on else ('Em aberto ' ~ remaining|reais|currency) }}</p>

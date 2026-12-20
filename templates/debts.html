@@ -3,7 +3,7 @@
 {% from 'account_fields.html' import field %}
 {% block title %}Dívidas · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto space-y-5">
+<section class="space-y-5">
   <h1 class="if-form-title">Dívidas</h1>
   <p class="if-form-subtitle">Acompanhe credores, cronograma e saldos para quitação informados.</p>
   <p><a class="text-link text-emerald-300 underline" href="{{ url_for('planning', scenario='debt') }}">{{ icon('calc', 'inline-icon') }} Simular antecipação</a></p>
@@ -20,12 +20,16 @@
     <h2 class="if-form-title">Nova dívida</h2>
     <form method="post" class="if-form space-y-4">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="request_id" value="{{ request_id }}">
-      {{ field('creditor', 'Credor', maxlength=100) }}
-      {{ field('label', 'Identificação da dívida', maxlength=80) }}
-      <div><label for="debt-original" class="block text-sm mb-2">Principal original em reais</label>
-        <input id="debt-original" name="amount" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
-      <div><label for="annual-cet" class="block text-sm mb-2">CET anual informado (%)</label>
-        <input id="annual-cet" name="annual_cet" type="number" min="0" step="0.01" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      <div class="grid sm:grid-cols-2 gap-4">
+        {{ field('creditor', 'Credor', maxlength=100) }}
+        {{ field('label', 'Identificação da dívida', maxlength=80) }}
+      </div>
+      <div class="grid sm:grid-cols-2 gap-4">
+        <div><label for="debt-original" class="block text-sm mb-2">Principal original em reais</label>
+          <input id="debt-original" name="amount" type="number" min="0.01" step="0.01" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+        <div><label for="annual-cet" class="block text-sm mb-2">CET anual informado (%)</label>
+          <input id="annual-cet" name="annual_cet" type="number" min="0" step="0.01" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></div>
+      </div>
       <div><label for="debt-notes" class="block text-sm mb-2">Garantias, multa ou referência do contrato (opcional)</label>
         <textarea id="debt-notes" name="notes" maxlength="500" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"></textarea></div>
       <button type="submit" class="if-btn if-btn-primary">{{ icon('debt') }}<span>Cadastrar dívida</span></button>

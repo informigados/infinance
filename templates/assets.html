@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Patrimônio · INFinance{% endblock %}
 {% block content %}
@@ -7,7 +7,7 @@
   <section class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
     <h1 class="if-form-title">Patrimônio e metas</h1>
     <p class="if-form-subtitle">Soma do saldo das contas, ativos externos e carteiras, descontando os passivos cadastrados.</p>
-    <p class="text-2xl font-semibold">{{ net_worth|currency }}</p>
+    <dl class="mt-4">{{ metric('Patrimônio estimado', net_worth|currency, 'chart') }}</dl>
     <dl class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3 text-sm">
       <div><dt>Saldo das contas</dt><dd>{{ cash_balance|currency }}</dd></div>
       <div><dt>Ativos externos</dt><dd>{{ external_assets|currency }}</dd></div>

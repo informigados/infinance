@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% from 'account_fields.html' import field %}
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Carteiras de investimentos · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto space-y-5">
+<section class="space-y-5">
   <a class="action-link text-emerald-300 underline" href="{{ url_for('investment_portfolios') if position else url_for('assets') }}">{{ icon('back') }}<span>{{ 'Voltar às carteiras' if position else 'Voltar ao patrimônio' }}</span></a>
   <h1 class="if-form-title">{{ position.name if position else 'Carteiras de investimentos' }}</h1>
   {% if not position %}
@@ -26,10 +26,10 @@
   </form>
   {% endif %}
   {% else %}
-  <dl class="grid sm:grid-cols-3 gap-4">
-    <div><dt>Patrimônio estimado</dt><dd>{{ position.estimated|reais|currency }}</dd></div>
-    <div><dt>Aportes menos resgates brutos</dt><dd>{{ position.principal|reais|currency }}</dd></div>
-    <div><dt>Taxas e tributos pagos</dt><dd>{{ position.charges|reais|currency }}</dd></div>
+  <dl class="metric-grid">
+    {{ metric('Patrimônio estimado', position.estimated|reais|currency, 'chart') }}
+    {{ metric('Aportes menos resgates brutos', position.principal|reais|currency, 'coins') }}
+    {{ metric('Taxas e tributos pagos', position.charges|reais|currency, 'receipt') }}
   </dl>
   <p>{{ 'Última avaliação em ' ~ position.valued_on if position.valued_on else 'Sem avaliação de mercado. O saldo estimado usa os movimentos informados.' }}</p>
   <h2 class="font-semibold">Movimentações recentes</h2>

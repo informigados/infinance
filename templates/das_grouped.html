@@ -2,7 +2,7 @@
 {% from 'ui.html' import icon, notice %}
 {% block title %}Simulação de receitas por anexo · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto space-y-5">
+<section class="space-y-5">
   <a class="action-link text-emerald-300 underline" href="{{ url_for('das_advanced') }}">{{ icon('back') }}<span>Voltar ao DAS/Fator R</span></a>
   <h1 class="if-form-title">Simulação de receitas por anexo</h1>
   <p class="if-form-subtitle">Estime o DAS de {{ rule_year }} por competência para receitas ordinárias do mercado interno. Informe a classificação conferida com a contabilidade e use o PGDAS-D para a apuração oficial.</p>

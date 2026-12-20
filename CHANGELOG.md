@@ -1,5 +1,14 @@
 # Histórico de alterações
 
+## 1.3.0
+
+- Os lembretes do aplicativo desktop passaram para **Configurações → Notificações**, com acesso também em **Alertas e agenda**.
+- A logo tem fundo transparente e mantém o mesmo desenho nos dois temas, com a cor do nome adaptada para contraste.
+- Seletor de tema claro e escuro no cabeçalho, com preferência salva por conta.
+- Ícones de fundo nos indicadores do Dashboard, do Relatório mensal, de Contas e de outros resumos. Telas de trabalho alinhadas à largura padrão do sistema.
+- Média de despesas por categoria no Orçamento mensal, com base em até três competências encerradas.
+- Link do perfil de Alex Brito atualizado na página Sobre.
+
 ## 1.2.0
 
 ### Interface e distribuição

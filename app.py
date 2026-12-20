@@ -102,8 +102,8 @@ AUTHORS = [
     {
         'name': 'Alex Brito',
         'role': 'Co-desenvolvedor',
-        'github_url': 'https://github.com/AlexBritoDEV',
-        'github_display': 'github.com/AlexBritoDEV',
+        'github_url': 'https://github.com/alexbritodev',
+        'github_display': 'github.com/alexbritodev',
         'image': 'images/authors/alex-brito-dev.webp',
     },
 ]
@@ -163,12 +163,12 @@ WRITE_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
 WRITE_EXEMPT_ENDPOINTS = {
     'logout', 'change_password', 'account_settings', 'simulator', 'das_advanced', 'das_grouped', 'planning', 'debt_strategies',
     'workspaces', 'workspace_members', 'workspace_transfers', 'reverse_workspace_transfer',
-    'owner_tax_estimates', 'about',
+    'owner_tax_estimates', 'about', 'update_theme', 'notification_settings',
 }
 UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
     'logout', 'users', 'approve_user', 'delete_user', 'update_user_username', 'update_user_role',
-    'account_settings', 'change_password', 'about', 'workspaces', 'workspace_members',
-    'workspace_transfers', 'reverse_workspace_transfer',
+    'account_settings', 'update_theme', 'change_password', 'about', 'workspaces', 'workspace_members',
+    'workspace_transfers', 'reverse_workspace_transfer', 'notification_settings',
 }
 WORKSPACE_ENDPOINTS: set[str] = set()
 RECURRENCE_VIEWS = {
@@ -1607,6 +1607,43 @@ def recover_account():
     return render_template('recover.html', email=email)
 
 
+def save_account_theme(user_id: int, theme: str | None) -> bool:
+    if theme not in {'dark', 'light'}:
+        return False
+    with get_primary_db() as db:
+        db.execute('UPDATE users SET theme = ? WHERE id = ?', (theme, user_id))
+    return True
+
+
+@app.post('/account/theme')
+def update_theme():
+    theme = request.form.get('theme')
+    if not save_account_theme(get_current_user()['id'], theme):
+        abort(400)
+    if request.accept_mimetypes.best == 'application/json':
+        return {'theme': theme}
+    return redirect(url_for('account_settings'), code=303)
+
+
+@app.route('/settings/notifications', methods=['GET', 'POST'])
+def notification_settings():
+    reminders = app.config.get('DESKTOP_REMINDERS')
+    if reminders is None:
+        abort(404)
+    if request.method == 'POST':
+        enabled = request.form.get('enabled', '0')
+        if enabled not in {'0', '1'}:
+            abort(400)
+        if not reminders.available:
+            flash('Os lembretes estão indisponíveis neste computador.', 'error')
+        elif reminders.save_enabled(enabled == '1'):
+            flash('Preferência de notificações salva.', 'success')
+        else:
+            flash('Não foi possível salvar a preferência de notificações.', 'error')
+        return redirect(url_for('notification_settings'), code=303)
+    return render_template('notifications.html', available=reminders.available, enabled=reminders.is_enabled())
+
+
 @app.route('/account', methods=['GET', 'POST'])
 def account_settings():
     user = get_user_by_id(get_current_user()['id'])
@@ -1614,8 +1651,7 @@ def account_settings():
     if request.method == 'POST':
         if request.form.get('action') == 'theme':
             theme = request.form.get('theme')
-            if theme in {'dark', 'light'}:
-                execute('UPDATE users SET theme = ? WHERE id = ?', (theme, user['id']))
+            if save_account_theme(user['id'], theme):
                 flash('Tema salvo para esta conta.', 'success')
             return redirect(url_for('account_settings'))
         auth_form_limit('account')

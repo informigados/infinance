@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'ui.html' import icon %}
+{% from 'ui.html' import icon, metric %}
 {% from 'cash_fields.html' import account_select %}
 {% block title %}Fatura · INFinance{% endblock %}
 {% block content %}
@@ -12,7 +12,7 @@
         <input id="invoice-month" name="month" type="month" value="{{ month }}" required class="rounded-xl bg-slate-900 border border-slate-700 px-4 py-2"></div>
       <button type="submit" class="if-btn if-btn-secondary">{{ icon('search') }}<span>Consultar</span></button>
     </form>
-    <p class="text-xl font-semibold mt-4">Em aberto {{ balance|reais|currency }}</p>
+    <dl class="mt-4">{{ metric('Em aberto', balance|reais|currency, 'card') }}</dl>
     <ul class="space-y-3 mt-4">
       {% for item in entries %}
       <li class="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
