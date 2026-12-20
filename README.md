@@ -1,6 +1,4 @@
-﻿# 📊 INFinance
-
-<img src="static/infinance-logo.svg" alt="Marca do INFinance" width="232" height="56">
+﻿<img src="static/infinance-logo.svg" alt="Marca do INFinance" width="232" height="56">
 
 Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, despesas, orçamento, compromissos e estimativas tributárias para negócios brasileiros.
 
