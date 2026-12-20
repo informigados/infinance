@@ -14,6 +14,12 @@ Versão **1.2.0**. Consulte o [histórico de alterações](CHANGELOG.md).
 
 [DeepWiki do projeto](https://deepwiki.com/informigados/infinance)
 
+## Painel executivo
+
+![Painel executivo do INFinance em tema escuro, com indicadores de caixa, receitas, impostos e despesas](.github/assets/infinance-dashboard.png)
+
+*Captura do INFinance 1.2.0 com dados fictícios.*
+
 ## 📚 Sumário
 
 - [Visão geral](#visao-geral)
