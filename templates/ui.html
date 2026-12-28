@@ -9,9 +9,10 @@
 </summary>
 {%- endmacro %}
 
-{% macro notice(tone, glyph, message, extra='') -%}
-<div class="notice notice-{{ tone }}{% if extra %} {{ extra }}{% endif %}"{% if tone == 'error' %} role="alert"{% elif tone == 'success' %} role="status"{% endif %}>
-  {{ icon(glyph) }}<p>{{ message }}</p>
+{% macro notice(tone, glyph, message, extra='', dismissible=false) -%}
+<div class="notice notice-{{ tone }}{% if extra %} {{ extra }}{% endif %}"{% if dismissible %} data-dismiss-notice{% endif %}{% if tone == 'error' %} role="alert"{% elif tone == 'success' and not dismissible %} role="status"{% endif %}>
+  {{ icon(glyph) }}<p{% if dismissible %} role="status"{% endif %}>{{ message }}</p>
+  {% if dismissible %}<button class="notice-dismiss" type="button" aria-label="Fechar aviso" hidden>{{ icon('close') }}</button>{% endif %}
 </div>
 {%- endmacro %}
 

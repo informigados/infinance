@@ -36,6 +36,7 @@
     ('company_settings', 'Empresa', 'building', []),
     ('account_settings', 'Minha conta', 'person', ['change_password']),
     ('notification_settings', 'Notificações', 'bell', []),
+    ('email_settings', 'E-mail (SMTP)', 'mail', []),
     ('users', 'Usuários', 'shield', []),
     ('about', 'Sobre o INFinance', 'info', [])
   ])
@@ -43,19 +44,21 @@
 <nav class="{{ 'nav-mobile' if mobile else 'nav-desktop' }}" aria-label="Navegação principal" {% if not mobile %}id="site-nav-desktop"{% endif %}>
   {% if not current_user.shared_access and not active_workspace %}
   {% if is_admin %}{{ nav_link('users', 'Usuários', 'shield') }}{% endif %}
+  {% if is_admin %}{{ nav_link('email_settings', 'E-mail (SMTP)', 'mail') }}{% endif %}
   {{ nav_link('account_settings', 'Minha conta', 'person', ['change_password']) }}
+  {{ nav_link('notification_settings', 'Notificações', 'bell') }}
   {{ nav_link('about', 'Sobre o INFinance', 'info') }}
   {% else %}
   {{ nav_link('dashboard', 'Dashboard', 'dashboard') }}
   {% for label, glyph, items in groups %}
     {% set state = namespace(active=false) %}
-    {% for endpoint, name, item_icon, related in items if (endpoint != 'users' or is_admin) and (endpoint != 'notification_settings' or config.get('DESKTOP_REMINDERS')) %}
+    {% for endpoint, name, item_icon, related in items if endpoint not in ['users', 'email_settings'] or is_admin %}
       {% if current_endpoint == endpoint or current_endpoint in related %}{% set state.active = true %}{% endif %}
     {% endfor %}
     <details class="nav-group{{ ' is-current' if state.active else '' }}" {% if mobile and state.active %}open{% endif %}>
       <summary class="nav-link">{{ icon(glyph) }}<span>{{ label }}</span>{{ icon('chevron', 'nav-chevron') }}</summary>
       <ul class="nav-group-items">
-        {% for endpoint, name, item_icon, related in items if (endpoint != 'users' or is_admin) and (endpoint != 'notification_settings' or config.get('DESKTOP_REMINDERS')) %}
+        {% for endpoint, name, item_icon, related in items if endpoint not in ['users', 'email_settings'] or is_admin %}
           <li>{{ nav_link(endpoint, name, item_icon, related) }}</li>
         {% endfor %}
       </ul>

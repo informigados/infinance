@@ -350,6 +350,69 @@
     });
   }
 
+  function wireDismissibleNotices() {
+    document.querySelectorAll('[data-dismiss-notice]').forEach(function (notice) {
+      var button = notice.querySelector('button');
+      var timer;
+      function close() {
+        window.clearTimeout(timer);
+        if (notice.contains(document.activeElement)) document.getElementById('main-content').focus();
+        var stack = notice.parentElement;
+        notice.remove();
+        if (!stack.childElementCount) stack.remove();
+      }
+      function schedule() {
+        window.clearTimeout(timer);
+        if (!notice.matches(':hover') && !notice.contains(document.activeElement)) {
+          timer = window.setTimeout(close, 8000);
+        }
+      }
+      button.hidden = false;
+      button.addEventListener('click', close);
+      notice.addEventListener('mouseenter', function () { window.clearTimeout(timer); });
+      notice.addEventListener('mouseleave', schedule);
+      notice.addEventListener('focusin', function () { window.clearTimeout(timer); });
+      notice.addEventListener('focusout', function () { window.setTimeout(schedule, 0); });
+      schedule();
+    });
+  }
+
+  function wireRecoveryCopy() {
+    var button = document.querySelector('[data-copy-recovery]');
+    if (!button) return;
+    var code = document.getElementById('recovery-code');
+    var feedback = document.getElementById('copy-status');
+    var glyph = button.querySelector('use');
+    var label = button.querySelector('span');
+    var timer;
+    button.addEventListener('click', async function () {
+      window.clearTimeout(timer);
+      var copied = false;
+      try {
+        await navigator.clipboard.writeText(code.textContent.trim());
+        copied = true;
+      } catch {
+        var selection = window.getSelection();
+        var range = document.createRange();
+        range.selectNodeContents(code);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try { copied = document.execCommand('copy'); } catch { copied = false; }
+        if (copied) selection.removeAllRanges();
+      }
+      glyph.setAttribute('href', copied ? '#if-check' : '#if-copy');
+      label.textContent = copied ? 'Copiado!' : 'Copiar código';
+      feedback.textContent = copied ? 'Código copiado.' : 'Código selecionado. Use o atalho de copiar.';
+      feedback.classList.toggle('sr-only', copied);
+      timer = window.setTimeout(function () {
+        glyph.setAttribute('href', '#if-copy');
+        label.textContent = 'Copiar código';
+        feedback.textContent = '';
+        feedback.classList.add('sr-only');
+      }, 3000);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     ensureButtonTypes();
     wireConfirmDialogs();
@@ -361,6 +424,8 @@
     wireThemeSwitches();
     wireRegistrationAvailability();
     wirePasswordConfirmation();
+    wireDismissibleNotices();
+    wireRecoveryCopy();
     bindLabelsToInputs();
   });
 })();

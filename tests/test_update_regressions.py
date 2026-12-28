@@ -197,6 +197,50 @@ class UpdateRegressions(unittest.TestCase):
         self.assertIn('código de recuperação inválido', self.client.post(url, data=data).get_data(as_text=True))
         self.assertEqual(self.login(data['password'], recipient).location, '/')
 
+    def test_visual_smtp_settings_test_save_and_disable_recovery(self):
+        password = 'Senha-ficticia-123'
+        self.assertEqual(self.register(password=password).status_code, 201)
+        self.assertEqual(self.login(password).status_code, 302)
+        url = '/settings/email'
+        self.assertIn('Servidor SMTP', self.client.get(url).get_data(as_text=True))
+        data = {
+            '_csrf_token': self.csrf(url), 'host': 'smtp.example.test', 'port': '587',
+            'security': 'starttls', 'sender': 'sender@example.test', 'username': 'conta-smtp',
+            'smtp_password': 'Credencial-ficticia-%', 'current_password': password,
+            'recovery_enabled': '1',
+        }
+        path = self.database.with_name('smtp.ini')
+        with patch('core.recovery_mail.send_message') as send:
+            response = self.client.post(url, data={**data, 'action': 'test'})
+            self.assertIn('entregue ao servidor SMTP', response.get_data(as_text=True))
+            self.assertEqual(send.call_args.args[1], 'admin@example.test')
+            self.assertFalse(path.exists())
+        self.assertEqual(self.client.post(url, data={**data, 'action': 'save'}).status_code, 303)
+        self.assertNotIn(data['smtp_password'], self.client.get(url).get_data(as_text=True))
+        self.assertTrue(finance.recovery_mail.load_settings(path).recovery_enabled)
+        with patch('core.recovery_mail.send_message') as send:
+            changed_host = self.client.post(url, data={
+                **data, 'action': 'test', 'host': 'outro.example.test', 'smtp_password': '',
+            })
+            self.assertIn('Preencha o usuário e a senha SMTP juntos', changed_host.get_data(as_text=True))
+            send.assert_not_called()
+
+        self.assertEqual(self.client.post(
+            url, data={**data, 'action': 'save', 'recovery_enabled': '0', 'smtp_password': ''},
+        ).status_code, 303)
+        settings = finance.recovery_mail.load_settings(path)
+        self.assertFalse(settings.recovery_enabled)
+        self.assertEqual(settings.password, data['smtp_password'])
+        guest = finance.app.test_client()
+        recover = '/recover?method=email'
+        self.assertIn('está desativada', guest.get(recover).get_data(as_text=True))
+        with guest.session_transaction() as session:
+            token = session['_csrf_token']
+        self.assertEqual(guest.post(recover, data={
+            '_csrf_token': token, 'action': 'send', 'request_email': 'admin@example.test',
+        }).status_code, 400)
+        self.assertEqual(guest.get(url).location, '/login')
+
     def test_legacy_database_gets_a_verified_pre_migration_backup(self):
         self.assertEqual(self.register().status_code, 201)
         with finance.app.app_context():

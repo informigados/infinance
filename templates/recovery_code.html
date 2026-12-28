@@ -10,7 +10,13 @@
   {{ notice('success', 'check', 'Senha redefinida. Use a nova senha para entrar.') }}
   {% endif %}
   <p class="text-sm text-slate-300">Copie o código para um local seguro, como seu gerenciador de senhas. O INFinance mostra este código uma única vez.</p>
-  <code id="recovery-code" class="block rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-emerald-200">{{ code }}</code>
+  <div class="recovery-code-row">
+    <code id="recovery-code" class="block rounded-xl bg-slate-950 border border-slate-800 px-4 py-3 text-emerald-200">{{ code }}</code>
+    <button type="button" class="if-btn if-btn-secondary" data-copy-recovery>
+      {{ icon('copy', 'copy-icon') }}<span>Copiar código</span>
+    </button>
+  </div>
+  <p class="sr-only" role="status" id="copy-status"></p>
   <a href="{{ continue_url }}" class="action-link if-btn if-btn-primary">{{ icon('check') }}<span>Já guardei o código</span></a>
 </section>
 {% endblock %}

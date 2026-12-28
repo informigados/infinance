@@ -28,10 +28,10 @@
     <button type="submit" class="if-btn if-btn-secondary">{{ icon('mail') }}<span>Enviar código</span></button>
   </form>
   {% else %}
-  <p class="mt-5 text-sm text-slate-300">O envio por e-mail ainda não está configurado nesta instalação. Use o código guardado ou a redefinição local. O responsável pela instalação pode configurar o SMTP no arquivo <code>smtp.ini</code> da pasta de dados.</p>
+  <p class="mt-5 text-sm text-slate-300">A recuperação por e-mail está desativada nesta instalação. Use o código guardado ou a redefinição local. Um administrador pode ativar o recurso em Configurações → E-mail (SMTP).</p>
   {% endif %}
   {% endif %}
-  {% if method == 'code' or smtp_enabled or email %}
+  {% if method == 'code' or smtp_enabled %}
   <form method="post" class="if-form space-y-4" data-password-match>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <p class="text-sm text-slate-300">{{ 'Use o código enviado por e-mail em até 15 minutos.' if method == 'email' else 'Use o e-mail da conta e o código guardado no cadastro ou em Minha conta.' }}</p>

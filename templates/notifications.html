@@ -2,17 +2,18 @@
 {% from 'ui.html' import icon, notice %}
 {% block title %}Notificações · INFinance{% endblock %}
 {% block content %}
-<section class="max-w-3xl space-y-5" aria-labelledby="notifications-title">
+<section class="w-full space-y-5" aria-labelledby="notifications-title">
   <div>
     <h1 id="notifications-title" class="if-form-title">Notificações</h1>
-    <p class="if-form-subtitle">Escolha se o INFinance pode mostrar lembretes de vencimento neste computador.</p>
+    <p class="if-form-subtitle">Escolha como receber lembretes de vencimento.</p>
   </div>
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 space-y-4" aria-labelledby="reminders-title">
-    <h2 id="reminders-title" class="flex items-center gap-2 text-xl font-semibold">{{ icon('bell') }}<span>Lembretes de vencimento</span></h2>
+    <h2 id="reminders-title" class="flex items-center gap-2 text-xl font-semibold">{{ icon('bell') }}<span>Lembretes na bandeja do sistema</span></h2>
     <p id="reminders-description" class="text-sm text-slate-400">Com o aplicativo aberto e sua sessão ativa, o aviso aparece na bandeja do sistema quando o espaço exibido tem compromissos pendentes vencidos ou com vencimento até amanhã.</p>
     {% if available %}
     <form method="post" class="space-y-4">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="channel" value="desktop">
       <div class="rounded-xl bg-slate-950 border border-slate-800 p-4">
         <label class="flex items-center gap-3 font-semibold">
           <input type="checkbox" name="enabled" value="1" aria-describedby="reminders-description" class="w-5 h-5 shrink-0" {% if enabled %}checked{% endif %}>
@@ -23,6 +24,33 @@
     </form>
     {% else %}
     {{ notice('info', 'info', 'Este ambiente não oferece suporte a avisos na bandeja do sistema.') }}
+    {% endif %}
+  </section>
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 space-y-4" aria-labelledby="email-reminders-title">
+    <h2 id="email-reminders-title" class="flex items-center gap-2 text-xl font-semibold">{{ icon('mail') }}<span>Lembretes por e-mail</span></h2>
+    <p id="email-reminders-description" class="text-sm text-slate-400">Com o INFinance em execução no computador ou no servidor, você pode receber até um e-mail por dia sobre compromissos vencidos ou com vencimento até amanhã nos espaços aos quais tem acesso.</p>
+    {% if not smtp_ready %}
+      {{ notice('info', 'info', 'Configure o SMTP da instalação para enviar lembretes por e-mail.') }}
+      {% if is_admin %}
+      <a class="action-link if-btn if-btn-secondary" href="{{ url_for('email_settings') }}">{{ icon('settings') }}<span>Configurar SMTP</span></a>
+      {% endif %}
+    {% endif %}
+    {% if not email %}
+      <a class="action-link if-btn if-btn-secondary" href="{{ url_for('account_settings') }}">{{ icon('person') }}<span>Cadastrar meu e-mail</span></a>
+    {% endif %}
+    {% if email_ready or email_enabled %}
+    <form method="post" class="space-y-4">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="channel" value="email">
+      <div class="rounded-xl bg-slate-950 border border-slate-800 p-4">
+        <label class="flex items-center gap-3 font-semibold">
+          <input type="checkbox" name="enabled" value="1" aria-describedby="email-reminders-description" class="w-5 h-5 shrink-0" {% if email_enabled %}checked{% endif %}>
+          <span>Receber lembretes no meu e-mail</span>
+        </label>
+        {% if email %}<p class="mt-2 text-sm text-slate-400 break-words">{{ email }}</p>{% endif %}
+      </div>
+      <button class="if-btn if-btn-primary" type="submit">{{ icon('save') }}<span>Salvar lembretes por e-mail</span></button>
+    </form>
     {% endif %}
   </section>
 </section>

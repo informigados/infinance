@@ -6,7 +6,7 @@
     <h1 class="text-2xl font-bold">Usuários cadastrados</h1>
     {% set approved = users|selectattr('is_approved')|list|length %}
     <p class="if-form-subtitle">Confirme a identidade antes de aprovar cada conta. Escolha quem pode acessar a Área compartilhada. Contas aprovadas podem criar espaços privados.</p>
-    <dl class="flex flex-wrap gap-4" aria-label="Resumo de usuários">
+    <dl class="if-summary flex flex-wrap gap-4" aria-label="Resumo de usuários">
       <div class="rounded-xl bg-slate-950 p-3"><dt>Total de contas</dt><dd class="text-xl font-semibold">{{ total_users }}</dd></div>
       <div class="rounded-xl bg-slate-950 p-3"><dt>Aprovadas</dt><dd class="text-xl font-semibold">{{ approved }}</dd></div>
       <div class="rounded-xl bg-slate-950 p-3"><dt>Pendentes</dt><dd class="text-xl font-semibold">{{ total_users - approved }}</dd></div>

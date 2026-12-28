@@ -107,8 +107,9 @@ class FinancialWorkspaces(unittest.TestCase):
     def test_desktop_notification_settings_require_session_and_csrf(self):
         endpoint = '/settings/notifications'
         ordinary_page = self.viewer.get('/').get_data(as_text=True)
-        self.assertNotIn(endpoint, ordinary_page)
-        self.assertEqual(self.viewer.get(endpoint).status_code, 404)
+        self.assertIn(endpoint, ordinary_page)
+        self.assertEqual(self.viewer.get(endpoint).status_code, 200)
+        self.assertIn('SMTP', self.viewer.get(endpoint).get_data(as_text=True))
 
         reminders = Mock(available=True)
         reminders.is_enabled.return_value = True
@@ -135,6 +136,44 @@ class FinancialWorkspaces(unittest.TestCase):
             self.assertNotIn('Salvar preferência', page)
             self.post(self.viewer, endpoint, enabled='1')
             reminders.save_enabled.assert_called_once()
+
+    def test_email_reminders_require_smtp_and_respect_scope_and_daily_delivery(self):
+        endpoint = '/settings/notifications'
+        self.assertEqual(self.viewer.get('/settings/email').location, '/')
+        with finance.app.app_context():
+            finance.execute("UPDATE users SET email = username || '@example.test'")
+        blocked = self.post(self.viewer, endpoint, channel='email', enabled='1')
+        self.assertEqual(blocked.status_code, 303)
+        with finance.app.app_context():
+            self.assertFalse(finance.get_user_by_username('auditor')['email_reminders'])
+
+        self.database.with_name('smtp.ini').write_text(
+            '[smtp]\nhost=smtp.example.test\nsender=sender@example.test\nrecovery_enabled=false\n',
+            encoding='utf-8',
+        )
+        scope = self.space('Espaço com vencimento', 'PF')
+        created = self.post(self.admin, scope + '/compromissos', label='Despesa privada da equipe',
+                            kind='payable', nature='operational', category='outros', amount='100',
+                            competence=self.today, due_on=self.today, installments='1', request_id=uuid4().hex)
+        self.assertEqual(created.status_code, 302)
+        self.assertIn('Despesa privada da equipe', self.admin.get(created.location).get_data(as_text=True))
+        self.assertEqual(self.post(self.admin, endpoint, channel='email', enabled='1').status_code, 303)
+        with finance.app.app_context():
+            finance.execute("UPDATE users SET shared_access = 0 WHERE username = 'auditor'")
+        self.assertEqual(self.post(self.viewer, endpoint, channel='email', enabled='1').status_code, 303)
+        with patch('core.recovery_mail.send_message') as send:
+            with finance.app.app_context():
+                self.assertEqual(finance.send_due_email_reminders(), 1)
+                self.assertEqual(finance.send_due_email_reminders(), 0)
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[1], 'admin@example.test')
+            self.assertNotIn('Despesa privada da equipe', send.call_args.args[3])
+
+            members = '/espacos/' + scope.split('/')[-1] + '/membros'
+            self.post(self.admin, members, username='auditor', role='viewer')
+            with finance.app.app_context():
+                self.assertEqual(finance.send_due_email_reminders(), 1)
+            self.assertEqual(send.call_args.args[1], 'auditor@example.test')
 
     def test_private_workspaces_scope_records_reports_exports_and_writes(self):
         personal = self.space('Casa', 'PF')

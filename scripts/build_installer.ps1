@@ -41,7 +41,12 @@ if ([string]::IsNullOrWhiteSpace($InnoCompilerPath) -or -not (Test-Path -Literal
     throw "Inno Setup (ISCC.exe) nao encontrado. Informe com -InnoCompilerPath."
 }
 
-Invoke-Checked -FilePath $InnoCompilerPath -Arguments @("/Q", "installer\INFinance.iss")
+$version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
+if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+    throw 'Versão inválida em package.json.'
+}
+
+Invoke-Checked -FilePath $InnoCompilerPath -Arguments @("/Q", "/DMyAppVersion=$version", "installer\INFinance.iss")
 
 if (-not (Test-Path -LiteralPath "dist\installer\INFinance-Setup.exe")) {
     throw "Instalador nao encontrado em dist\installer\INFinance-Setup.exe"

@@ -159,6 +159,11 @@ def render_calendar(rows, calendar_id, now):
     return '\r\n'.join(fold_line(line) for line in lines) + '\r\n'
 
 
+def has_due_commitments(db, today):
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    return any(row['due_on'] <= tomorrow for row in rows_for(db, pending_only=True))
+
+
 def register_routes(app, get_db, current_user, categories, parse_month, month_range, account_balances):
     @app.route('/alertas', methods=['GET', 'POST'])
     def financial_alerts():
@@ -226,10 +231,8 @@ def register_routes(app, get_db, current_user, categories, parse_month, month_ra
         if not current_app.config['INFINANCE_DESKTOP']:
             abort(404)
         db = get_db()
-        tomorrow = (date.today() + timedelta(days=1)).isoformat()
-        count = sum(row['due_on'] <= tomorrow for row in rows_for(db, pending_only=True))
         scope = db.execute('SELECT uid FROM calendar_identity WHERE singleton = 1').fetchone()['uid']
-        return {'pending': count > 0, 'scope': scope, 'user': current_user()['id']}
+        return {'pending': has_due_commitments(db, date.today()), 'scope': scope, 'user': current_user()['id']}
 
     @app.get('/agenda.ics')
     def export_financial_calendar():

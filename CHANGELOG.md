@@ -1,5 +1,15 @@
 # Histórico de alterações
 
+## 1.5.0
+
+- Configuração visual do SMTP com teste de envio, controle da recuperação por e-mail e lembretes de vencimento optativos por conta.
+- Espaçamento entre textos e ações revisto, avisos de entrada e saída dispensáveis e cópia do código de recuperação com confirmação visual.
+- Os metadados de versão dos instaladores e do aplicativo macOS usam `package.json` como fonte.
+- Os testes de distribuição verificam a atualização a partir da 1.4.1 com dados fictícios, login e leitura de registros no aplicativo instalado. Windows e Ubuntu também verificam a preservação dos dados após remover o aplicativo.
+- O pacote do Ubuntu é instalado primeiro em um contêiner limpo e exercitado em X11 e Wayland. Os pacotes macOS conferem versão, arquitetura e integridade do bundle.
+- A publicação exige os testes e as auditorias Python e npm. Uma reexecução pode completar um rascunho a partir dos arquivos verificados, com proteção do selo Latest para lançamentos mais novos.
+- As Actions oficiais do pipeline usam a geração compatível com Node.js 24. A execução manual pode selecionar macOS 15 ou 26 para testar Apple Silicon.
+
 ## 1.4.1
 
 - A validação de e-mail verifica o comprimento e os caracteres de cada parte sem usar uma expressão regular de custo variável.

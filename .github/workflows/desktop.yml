@@ -6,23 +6,40 @@ on:
     tags: ['v*']
     paths:
       - '.github/workflows/desktop.yml'
+      - '.github/workflows/ci.yml'
+      - 'app.py'
       - 'desktop.py'
       - 'infinance.spec'
+      - 'core/**'
       - 'installer/**'
-      - 'scripts/build_*'
-      - 'requirements-build.txt'
+      - 'scripts/**'
+      - 'templates/**'
+      - 'static/**'
+      - 'requirements*.txt'
+      - 'package*.json'
+      - 'tailwind.config.js'
+      - 'tests/**'
   workflow_dispatch:
     inputs:
       upload_packages:
         description: 'Guardar instaladores como artefatos do GitHub Actions'
         type: boolean
         default: false
+      macos_arm_runner:
+        description: 'Imagem do runner Apple Silicon'
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15]
 
 permissions:
   contents: read
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   package:
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -31,48 +48,42 @@ jobs:
             target: windows-x64
           - runner: ubuntu-24.04
             target: linux-amd64
-          - runner: macos-26
+          - runner: ${{ inputs.macos_arm_runner || 'macos-26' }}
             target: macos-arm64
           - runner: macos-15-intel
             target: macos-x64
     runs-on: ${{ matrix.runner }}
+    env:
+      INFINANCE_TARGET: ${{ matrix.target }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Build CSS and audit frontend dependencies
+      - name: Build CSS
         shell: bash
         run: |
           npm ci
           npm run build:css
-          npm audit --audit-level=moderate
       - name: Install Python dependencies
         shell: bash
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt -r requirements-build.txt
+        run: python -m pip install -r requirements.txt -r requirements-build.txt
       - name: Run application tests
         shell: bash
         run: python -m unittest discover -s tests -q
-      - name: Install Qt system libraries
+      - name: Install Qt build libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils libegl1 libgl1 libopengl0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libx11-xcb1 xvfb xauth
+          sudo apt-get install -y binutils libegl1 libgl1 libopengl0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libx11-xcb1
       - name: Generate platform icons
         shell: bash
-        run: |
-          if ! python scripts/build_icons.py > desktop-icons.log 2>&1; then
-            cat desktop-icons.log
-            message="$(tail -n 1 desktop-icons.log)"
-            message="${message//%/%25}"
-            printf '::error::A geração de ícone falhou. %s\n' "$message"
-            exit 1
-          fi
+        run: python scripts/build_icons.py
       - name: Package desktop executable
         shell: bash
         env:
@@ -80,59 +91,72 @@ jobs:
         run: |
           if ! python -m PyInstaller --noconfirm infinance.spec > desktop-build.log 2>&1; then
             tail -n 60 desktop-build.log
-            message="$(grep -E 'Error:|ERROR:|Fatal error|not found' desktop-build.log | tail -n 1 || true)"
-            message="${message//%/%25}"
-            printf '::error::PyInstaller falhou. %s\n' "$message"
             exit 1
           fi
           tail -n 5 desktop-build.log
-      - name: Windows
+      - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path -LiteralPath $inno)) {
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path -LiteralPath $compiler)) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Inno Setup.' }
           }
           ./scripts/build_installer.ps1
-          $env:INFINANCE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'infinance-smoke'
-          $installDir = Join-Path $env:RUNNER_TEMP 'infinance-installed'
-          $setup = Start-Process -FilePath './dist/installer/INFinance-Setup.exe' -ArgumentList @('/CURRENTUSER','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$installDir`"") -PassThru -Wait -WindowStyle Hidden
-          if ($setup.ExitCode -ne 0) { throw "Falha ao instalar: $($setup.ExitCode)" }
-          $test = Start-Process -FilePath (Join-Path $installDir 'INFinance.exe') -ArgumentList '--smoke-test' -PassThru -Wait -WindowStyle Hidden
-          if ($test.ExitCode -ne 0) { throw "Falha no smoke test: $($test.ExitCode)" }
-          $remove = Start-Process -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait -WindowStyle Hidden
-          if ($remove.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $env:INFINANCE_DATA_DIR 'infinance.db'))) {
-            throw 'Falha na desinstalação ou na preservação da base de teste.'
-          }
-      - name: Linux
+      - name: Build Linux installer
         if: runner.os == 'Linux'
-        run: |
-          bash scripts/build_deb.sh
-          sudo apt-get install -y ./dist/installer/*.deb
-          INFINANCE_DATA_DIR="$(mktemp -d)" xvfb-run -a /opt/infinance/INFinance --smoke-test
-      - name: macOS
+        run: bash scripts/build_deb.sh
+      - name: Build macOS installer
         if: runner.os == 'macOS'
         run: |
           mkdir -p dist/installer
           stage="$(mktemp -d)"
           ditto dist/INFinance.app "$stage/INFinance.app"
           ln -s /Applications "$stage/Applications"
-          image="dist/installer/INFinance-${{ matrix.target }}.dmg"
-          hdiutil create -volname INFinance -srcfolder "$stage" -format UDZO "$image"
-          volume="$(mktemp -d)"
-          test_install="$(mktemp -d)"
-          hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$image"
-          trap 'hdiutil detach "$volume"' EXIT
-          ditto "$volume/INFinance.app" "$test_install/INFinance.app"
-          INFINANCE_DATA_DIR="$(mktemp -d)" "$test_install/INFinance.app/Contents/MacOS/INFinance" --smoke-test
+          hdiutil create -volname INFinance -srcfolder "$stage" -format UDZO "dist/installer/INFinance-$INFINANCE_TARGET.dmg"
+      - name: Download and verify previous installer
+        id: baseline
+        shell: bash
+        run: |
+          python scripts/verify_desktop_upgrade.py download "$INFINANCE_TARGET" dist/baseline
+          version="$(node -p "require('./package.json').version")"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Validate Windows installation, upgrade and removal
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          INFINANCE_VERSION: ${{ steps.baseline.outputs.version }}
+        run: python scripts/verify_desktop_upgrade.py test windows-x64 dist/baseline/INFinance-Setup.exe dist/installer/INFinance-Setup.exe "$env:INFINANCE_VERSION"
+      - name: Validate Linux packages in clean Ubuntu
+        if: runner.os == 'Linux'
+        env:
+          INFINANCE_VERSION: ${{ steps.baseline.outputs.version }}
+        run: |
+          docker run --rm --shm-size=512m \
+            --mount "type=bind,source=$PWD/dist/baseline,target=/baseline,readonly" \
+            --mount "type=bind,source=$PWD/dist/installer,target=/packages,readonly" \
+            --mount "type=bind,source=$PWD/scripts/verify_desktop_upgrade.py,target=/verify_desktop_upgrade.py,readonly" \
+            ubuntu:24.04 bash -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends python3 desktop-file-utils xvfb xauth
+              useradd --create-home infinance-test
+              python3 /verify_desktop_upgrade.py test linux-amd64 /baseline/*.deb /packages/*.deb "$1"
+            ' -- "$INFINANCE_VERSION"
+      - name: Validate macOS installation and upgrade
+        if: runner.os == 'macOS'
+        env:
+          INFINANCE_VERSION: ${{ steps.baseline.outputs.version }}
+        run: |
+          python scripts/verify_desktop_upgrade.py test "$INFINANCE_TARGET" \
+            "dist/baseline/INFinance-$INFINANCE_TARGET.dmg" \
+            "dist/installer/INFinance-$INFINANCE_TARGET.dmg" "$INFINANCE_VERSION"
       - name: SHA-256
         shell: bash
         run: |
           cd dist/installer
           python -c "import hashlib, pathlib; paths = sorted(p for p in pathlib.Path('.').iterdir() if p.suffix in ('.exe', '.deb', '.dmg')); assert paths; pathlib.Path('SHA256SUMS.txt').write_text(''.join(f'{hashlib.file_digest(p.open(\"rb\"), \"sha256\").hexdigest()}  {p.name}\n' for p in paths), encoding='ascii')"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.upload_packages)
         with:
           name: INFinance-${{ matrix.target }}
@@ -143,18 +167,21 @@ jobs:
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: package
+    needs: [verify, package]
     runs-on: ubuntu-24.04
+    concurrency:
+      group: infinance-desktop-release
+      queue: max
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: INFinance-*
           path: packaged
@@ -163,6 +190,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag \
-            --title "INFinance ${GITHUB_REF_NAME#v}" --notes-file release-notes.md --latest
+        run: python scripts/publish_release.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" release-assets release-notes.md

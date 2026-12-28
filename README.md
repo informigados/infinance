@@ -11,7 +11,7 @@ Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, d
 [![Licença](https://img.shields.io/badge/Licença-MIT-16A34A)](#licenca)
 [![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/infinance)
 
-Versão **1.4.1**. Consulte o [histórico de alterações](CHANGELOG.md).
+Versão **1.5.0**. Consulte o [histórico de alterações](CHANGELOG.md).
 
 ## Painel executivo
 
@@ -199,7 +199,9 @@ A redefinição encerra as sessões anteriores. Guarde o novo código exibido ap
 
 #### Configurar SMTP
 
-Copie o [modelo de SMTP](smtp.example.ini) para um arquivo `smtp.ini` na mesma pasta de `infinance.db`. Preencha o servidor, a porta, o endereço remetente e as credenciais fornecidas pelo provedor. Use `security = starttls` para STARTTLS ou `security = ssl` para TLS direto. Use uma senha de aplicativo quando o provedor exigir. O sistema lê o arquivo ao abrir a recuperação. Proteja o arquivo real com as permissões do sistema operacional.
+Em **Configurações → E-mail (SMTP)**, um administrador informa o servidor, a porta, a criptografia e o e-mail remetente. Use as credenciais fornecidas pelo provedor, incluindo uma senha de aplicativo quando for necessário. Informe a senha atual do INFinance para salvar ou enviar um teste ao e-mail da sua conta. A opção **Ativar recuperação de senha por e-mail** controla esse método independentemente dos lembretes.
+
+A tela grava a configuração em `smtp.ini`, ao lado do banco de dados. Instalações com um arquivo anterior continuam compatíveis. Proteja esse arquivo com as permissões do sistema operacional. Para provisionamento manual existe um [modelo de SMTP](smtp.example.ini).
 
 Na instalação desktop, a pasta padrão é `%LOCALAPPDATA%\INFinance` no Windows, `~/Library/Application Support/INFinance` no macOS e `${XDG_DATA_HOME:-~/.local/share}/infinance` no Linux. No código-fonte, o padrão é a pasta do projeto. `INFINANCE_DATA_DIR` substitui esses padrões.
 
@@ -302,7 +304,11 @@ Saída esperada:
 
 ### Linux e macOS
 
-A matriz [Instaladores desktop](.github/workflows/desktop.yml) testa os pacotes nativos em Windows x64, Ubuntu 24.04 AMD64, macOS 15 Intel e macOS 26 Apple Silicon. O build de Apple Silicon usa macOS 15 como alvo de implantação. Uma tag de versão inicia os testes e publica os quatro pacotes e seus checksums após a aprovação dos jobs. Os pacotes não têm assinatura comercial nem notarização Apple.
+A matriz [Instaladores desktop](.github/workflows/desktop.yml) testa os pacotes em Windows x64, Ubuntu 24.04 AMD64, macOS 15 Intel e macOS 26 Apple Silicon. O Apple Silicon usa macOS 15 como alvo de implantação. Uma execução manual permite selecionar o runner macOS 15 para validar essa versão do sistema.
+
+O pipeline testa a atualização a partir da 1.4.1, com uma base fictícia criada pelo aplicativo anterior. Depois de instalar a versão candidata, o teste entra pelo Qt WebEngine e confere os registros preservados. O Ubuntu faz a primeira instalação em um contêiner limpo e exercita o aplicativo em X11 e Wayland. No macOS, o pipeline verifica os metadados de versão, a arquitetura e a integridade do bundle. A distribuição é feita sem assinatura comercial ou notarização Apple.
+
+Uma tag de versão inicia as auditorias Python e npm, os testes e a publicação dos quatro instaladores com seus checksums. Se um runner falhar, reexecute os jobs que falharam enquanto os artefatos anteriores estiverem disponíveis. Se o envio for interrompido, a publicação pode retomar o rascunho após conferir os arquivos já enviados. Releases anteriores preservam a indicação de Latest da versão mais nova.
 
 ### Dados, atualização e reversão
 
@@ -345,22 +351,14 @@ Consulte as evidências da revisão em [AUDIT.md](AUDIT.md) e as mudanças em [C
 - Em **Alertas**, confira vencimentos em 7, 14 ou 30 dias, orçamento excedido, concentração dos recebimentos registrados e saldo projetado negativo quando houver contas cadastradas. Cada alerta mostra o valor, o período e a regra usada. Usuários com acesso de operação podem registrar uma ação, concluí-la ou ignorar o alerta.
 - Em **Agenda de vencimentos**, consulte o mês ou baixe um arquivo ICS dos compromissos em aberto. O arquivo inclui lembretes para um dia antes. Importe-o em um calendário compatível para receber os lembretes. O arquivo é uma cópia do mês selecionado. Mudanças feitas depois no INFinance exigem uma nova exportação e conferência no calendário. [Padrão iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 - No aplicativo desktop, abra **Configurações → Notificações** ou use o botão **Configurar notificações** em **Alertas e agenda**. Os lembretes exigem suporte a avisos na bandeja. Enquanto o aplicativo estiver aberto e autenticado, ele consulta o espaço exibido e avisa uma vez por dia sobre compromissos pendentes vencidos ou com vencimento até amanhã. O aviso fica genérico para preservar os dados.
+- Para receber por e-mail, ative o envio na mesma tela depois de configurar o SMTP e cadastrar o e-mail da conta. O processo do INFinance verifica os espaços aos quais a conta tem acesso e envia até um lembrete genérico por dia quando há compromisso vencido ou com vencimento até amanhã. O aplicativo desktop deve estar aberto ou o servidor deve estar em execução. Em hospedagem WSGI externa, agende `python -m flask --app app send-due-reminders` no servidor usando o diretório de dados da instalação.
 
 A migração v9 preserva os registros anteriores e acrescenta os dados de conciliação, planos de crise e carteiras. A migração guarda uma cópia anterior como `infinance-pre-v9-*.db` para a base principal e usa o identificador do espaço nas cópias privadas. Para restaurar toda a instalação, use um backup completo da mesma data para preservar permissões e transferências entre espaços.
 
 <a id="ci-no-github-actions"></a>
 ## 🧪 CI no GitHub Actions
 
-Workflow incluído em `.github/workflows/ci.yml` com:
-
-- instalação de dependências;
-- build de CSS Tailwind compilado (`npm ci && npm run build:css`);
-- auditoria de dependências com `pip-audit`;
-- validação de compilação (`compileall`);
-- testes de smoke (`unittest`) das rotas principais.
-- cobertura adicional de RBAC e fluxo CRUD essencial em testes automatizados.
-- validação de endpoints de exportação com conferência de MIME e `Content-Disposition`.
-- testes dedicados para fluxo de autenticação (`login/logout`) e cálculos fiscais de borda.
+O workflow reutilizável [CI](.github/workflows/ci.yml) roda nas alterações de código e antes do empacotamento desktop. Ele compila o CSS, audita o npm e as dependências Python da aplicação e do build, verifica a compilação e executa a suíte `unittest`. A suíte cobre autenticação, permissões, cadastros, exportações, migrações, cálculos e as regras de publicação.
 
 <a id="contribuicao-e-seguranca"></a>
 ## 🤝 Contribuição e segurança

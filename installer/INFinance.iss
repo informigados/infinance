@@ -1,5 +1,7 @@
 #define MyAppName "INFinance"
-#define MyAppVersion "1.4.1"
+#ifndef MyAppVersion
+  #error Compile com scripts/build_installer.ps1 para usar a versão de package.json.
+#endif
 #define MyAppPublisher "INformigados"
 #define MyAppURL "https://github.com/informigados/infinance"
 #define MyAppExeName "INFinance.exe"
@@ -8,6 +10,8 @@
 AppId={{BEB81A6F-3A2F-4A44-BB0E-45A364A2C2E0}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoProductTextVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}

@@ -80,7 +80,8 @@
         {% if messages %}
           <div class="space-y-3 mb-6">
             {% for category, message in messages %}
-              {{ notice('success' if category == 'success' else 'error', 'check' if category == 'success' else 'warning', message) }}
+              {% set success = category in ('success', 'session-success') %}
+              {{ notice('success' if success else 'error', 'check' if success else 'warning', message, dismissible=category == 'session-success') }}
             {% endfor %}
           </div>
         {% endif %}

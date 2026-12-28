@@ -1,10 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
+import json
 import sys
 
 from importlib.metadata import distributions
 from pathlib import Path
 
 root = Path(SPECPATH)
+version = json.loads((root / 'package.json').read_text(encoding='utf-8'))['version']
 datas = [(str(root / name), '.') for name in ('LICENSE', 'THIRD-PARTY.md', 'package.json')]
 datas += [(str(root / name), name) for name in ('templates', 'static')]
 datas.append((str(root / 'installer' / 'licenses'), 'licenses'))
@@ -42,4 +44,6 @@ if sys.platform == 'darwin':
         name='INFinance.app',
         icon=str(icon),
         bundle_identifier='br.com.informigados.infinance',
+        version=version,
+        info_plist={'CFBundleVersion': version},
     )

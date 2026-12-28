@@ -161,6 +161,66 @@ def prompt_local_password_reset(app):
     return 0
 
 
+def enable_smoke_test(view, origin, application):
+    email = os.getenv('INFINANCE_SMOKE_EMAIL')
+    password = os.getenv('INFINANCE_SMOKE_PASSWORD')
+    if bool(email) != bool(password):
+        raise ValueError('O teste de atualização exige o e-mail e a senha da conta de teste.')
+
+    login = origin.resolved(QUrl('/login'))
+    dashboard = origin.resolved(QUrl('/'))
+    clients = origin.resolved(QUrl('/clients'))
+    stage = login
+    page = view.page()
+
+    def after_login(valid):
+        nonlocal stage
+        if not valid:
+            application.exit(2)
+        elif email:
+            stage = dashboard
+            page.runJavaScript(
+                f"""(() => {{
+                    const form = document.querySelector('input[autocomplete=username]').form;
+                    form.elements.username.value = {json.dumps(email)};
+                    form.elements.password.value = {json.dumps(password)};
+                    form.requestSubmit();
+                }})()"""
+            )
+        else:
+            application.exit(0)
+
+    def after_dashboard(valid):
+        nonlocal stage
+        if not valid:
+            application.exit(3)
+        else:
+            stage = clients
+            view.setUrl(clients)
+
+    def after_load(loaded):
+        if not loaded or view.url() != stage:
+            application.exit(2)
+        elif stage == login:
+            page.runJavaScript(
+                """(() => {
+                    const identity = document.querySelector('input[autocomplete=username]');
+                    return Boolean(identity?.form?.elements.password);
+                })()""", after_login,
+            )
+        elif stage == dashboard:
+            page.runJavaScript("Boolean(document.querySelector('.dashboard-title'))", after_dashboard)
+        else:
+            page.runJavaScript(
+                "document.querySelector('main').innerText.includes('Cliente Exemplo PF')",
+                lambda valid: application.exit(0 if valid else 4),
+            )
+
+    view.loadFinished.connect(after_load)
+    QTimer.singleShot(30_000, lambda: application.exit(2))
+    view.setUrl(login)
+
+
 def main():
     if sys.platform == 'win32':
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('INformigados.INFinance')
@@ -172,7 +232,7 @@ def main():
 
     # The desktop server always uses an isolated local HTTP origin.
     os.environ['INFINANCE_SESSION_COOKIE_SECURE'] = '0'
-    from app import DATA_DIR, app
+    from app import DATA_DIR, app, email_reminder_worker
 
     lock = QLockFile(str(DATA_DIR / '.desktop.lock'))
     lock.setStaleLockTime(0)
@@ -206,21 +266,13 @@ def main():
     server_thread.start()
     window.show()
 
-    if smoke_test:
-        def check_login(loaded):
-            if loaded:
-                page.runJavaScript(
-                    "document.querySelector('input[autocomplete=username]') !== null",
-                    lambda valid: application.exit(0 if valid else 2),
-                )
-            else:
-                application.exit(2)
-
-        view.loadFinished.connect(check_login)
-        QTimer.singleShot(30000, lambda: application.exit(2))
-    view.setUrl(origin)
     try:
-        return application.exec()
+        if smoke_test:
+            enable_smoke_test(view, origin, application)
+        else:
+            view.setUrl(origin)
+        with email_reminder_worker(enabled=not smoke_test):
+            return application.exec()
     finally:
         if reminders is not None:
             reminders.timer.stop()

@@ -6,12 +6,10 @@
   <section>
     <h1 class="if-form-title">Alertas financeiros</h1>
     <p class="if-form-subtitle">Confira vencimentos, diferenças de orçamento e risco de caixa a partir dos registros deste espaço.</p>
-    <div class="flex flex-wrap gap-3 mt-3">
+    <div class="if-header-actions flex flex-wrap gap-3">
       <a class="action-link if-btn if-btn-secondary" href="{{ url_for('financial_calendar') }}">{{ icon('calendar') }}<span>Agenda de vencimentos</span></a>
       <a class="action-link if-btn if-btn-secondary" href="{{ url_for('financial_alerts', horizon=horizon, show='' if show_all else 'all') }}">{{ icon('list') }}<span>{{ 'Ocultar concluídos e ignorados' if show_all else 'Incluir concluídos e ignorados' }}</span></a>
-      {% if config.get('DESKTOP_REMINDERS') %}
       <a class="action-link if-btn if-btn-secondary" href="{{ url_for('notification_settings') }}">{{ icon('settings') }}<span>Configurar notificações</span></a>
-      {% endif %}
     </div>
     <form method="get" class="flex flex-wrap items-end gap-3 mt-4">
       {% if show_all %}<input type="hidden" name="show" value="all">{% endif %}

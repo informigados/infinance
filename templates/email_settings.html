@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import icon, notice %}
+{% from 'account_fields.html' import field %}
+{% block title %}E-mail (SMTP) · INFinance{% endblock %}
+{% block content %}
+<section class="space-y-5" aria-labelledby="smtp-title">
+  <header>
+    <h1 id="smtp-title" class="if-form-title">E-mail (SMTP)</h1>
+    <p class="if-form-subtitle">Configure o servidor de envio que o INFinance usa para recuperação de senha e lembretes de vencimento.</p>
+  </header>
+  <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5" aria-label="Configuração SMTP da instalação">
+    {{ notice('info', 'mail', 'SMTP configurado.' if saved else 'A instalação ainda não tem um servidor SMTP configurado.') }}
+    <form method="post" class="if-form space-y-5" data-loading="off">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div class="grid sm:grid-cols-2 gap-4">
+        {{ field('host', 'Servidor SMTP', value=fields.host, maxlength=253) }}
+        <div>
+          <label for="port" class="block text-sm text-slate-300 mb-2">Porta</label>
+          <input id="port" name="port" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3"
+                 type="number" min="1" max="65535" value="{{ fields.port }}" required>
+        </div>
+        <div>
+          <label for="security" class="block text-sm text-slate-300 mb-2">Criptografia</label>
+          <select id="security" name="security" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3" required>
+            <option value="starttls" {{ 'selected' if fields.security == 'starttls' else '' }}>STARTTLS (geralmente 587)</option>
+            <option value="ssl" {{ 'selected' if fields.security == 'ssl' else '' }}>TLS direto (geralmente 465)</option>
+          </select>
+        </div>
+        {{ field('sender', 'E-mail remetente', 'email', 'off', fields.sender, maxlength=254) }}
+        {{ field('username', 'Usuário SMTP', value=fields.username, maxlength=254, required=false) }}
+        {{ field('smtp_password', 'Senha SMTP', 'password', 'new-password', maxlength=1024, required=false) }}
+      </div>
+      <p class="text-sm text-slate-400">Use os dados do seu provedor e uma senha de aplicativo se ele exigir.
+      {% if password_saved %}A senha SMTP salva é mantida se o campo ficar vazio e o servidor, a porta, a criptografia e o usuário forem os mesmos.{% endif %}
+      Para um servidor sem autenticação, deixe os dois campos SMTP de credenciais vazios.</p>
+      <div class="rounded-xl bg-slate-950 border border-slate-800 p-4">
+        <label class="flex items-center gap-3 font-semibold">
+          <input type="checkbox" name="recovery_enabled" value="1" class="w-5 h-5 shrink-0" {% if fields.recovery_enabled %}checked{% endif %}>
+          <span>Ativar recuperação de senha por e-mail</span>
+        </label>
+        <p class="mt-2 text-sm text-slate-400">Quando desativada, a recuperação continua disponível pelo código guardado e pela redefinição local.</p>
+      </div>
+      {{ field('current_password', 'Sua senha atual do INFinance', 'password', 'current-password', maxlength=128) }}
+      <div class="flex flex-wrap gap-3">
+        <button type="submit" name="action" value="save" class="if-btn if-btn-primary">{{ icon('save') }}<span>Salvar configuração</span></button>
+        {% if recipient %}
+        <button type="submit" name="action" value="test" class="if-btn if-btn-secondary">{{ icon('mail') }}<span>Enviar teste</span></button>
+        {% endif %}
+      </div>
+      {% if recipient %}
+      <p class="text-sm text-slate-400 break-words">O teste usa os dados preenchidos e envia a mensagem para {{ recipient }}. Se testar uma senha nova antes de salvar, digite-a novamente ao salvar.</p>
+      {% else %}
+      <p class="text-sm text-slate-400">Cadastre seu e-mail em <a class="text-emerald-300 underline" href="{{ url_for('account_settings') }}">Minha conta</a> para habilitar o envio de teste.</p>
+      {% endif %}
+    </form>
+  </section>
+</section>
+{% endblock %}

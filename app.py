@@ -15,7 +15,7 @@ import time
 import webbrowser
 from collections import OrderedDict
 from collections.abc import Iterable
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import wraps
@@ -33,7 +33,7 @@ from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery
 from core.database_backup import backup_database
 from core.planning import compare_debt_payment, compare_debt_strategies, parse_number, project_investment, recovery_scenario, service_price
 from core import workspaces as workspace_store
-from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, crisis, investments, payroll, recurrences, recovery_mail, search, statement_import, tax_register, updates
+from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, crisis, email_reminders, investments, payroll, recurrences, recovery_mail, search, statement_import, tax_register, updates
 from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
 from core.fiscal import PGDAS_MANUAL, RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced, simulate_grouped_das
 
@@ -84,7 +84,8 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
+_SMTP_SETTINGS_LOCK = threading.Lock()
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -159,6 +160,7 @@ ADMIN_ENDPOINTS = {
     'users',
     'update_user_role',
     'update_user_shared_access',
+    'email_settings',
     'approve_user',
 }
 
@@ -171,7 +173,7 @@ WRITE_EXEMPT_ENDPOINTS = {
 UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
     'logout', 'users', 'approve_user', 'delete_user', 'update_user_username', 'update_user_role',
     'update_user_shared_access', 'account_settings', 'update_theme', 'change_password', 'about', 'workspaces', 'workspace_members',
-    'workspace_transfers', 'reverse_workspace_transfer', 'notification_settings', 'help_page',
+    'workspace_transfers', 'reverse_workspace_transfer', 'notification_settings', 'email_settings', 'help_page',
 }
 WORKSPACE_ENDPOINTS: set[str] = set()
 RECURRENCE_VIEWS = {
@@ -273,6 +275,9 @@ ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
         'recovery_code_hash': 'TEXT',
         'email_reset_hash': 'TEXT',
         'email_reset_expires': 'INTEGER',
+        'email_reminders': 'INTEGER NOT NULL DEFAULT 0 CHECK (email_reminders IN (0, 1))',
+        'email_reminder_retry_at': 'INTEGER',
+        'email_reminder_sent': 'TEXT',
         'theme': "TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark', 'light'))",
     },
     'transactions': {
@@ -455,7 +460,8 @@ def init_db(db=None, *, primary=True) -> None:
         ensure_column(cur, 'users', 'email', 'TEXT')
         ensure_column(cur, 'users', 'is_approved', 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))')
         ensure_column(cur, 'users', 'recovery_code_hash', 'TEXT')
-        for column in ('shared_access', 'email_reset_hash', 'email_reset_expires'):
+        for column in ('shared_access', 'email_reset_hash', 'email_reset_expires',
+                       'email_reminders', 'email_reminder_retry_at', 'email_reminder_sent'):
             ensure_column(cur, 'users', column, ALLOWED_SCHEMA_ALTERS['users'][column])
         ensure_column(cur, 'users', 'theme', ALLOWED_SCHEMA_ALTERS['users']['theme'])
         cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)')
@@ -614,6 +620,10 @@ def is_protected_system_user(user_row: sqlite3.Row | dict[str, Any] | None) -> b
     return user_row is not None and user_row['id'] == 1 and user_row['role'] == 'admin'
 
 
+def can_access_shared_area(user_row):
+    return bool(user_row['shared_access']) or is_protected_system_user(user_row)
+
+
 def count_users() -> int:
     row = fetch_one('SELECT COUNT(*) AS total FROM users')
     return int(row['total'] or 0) if row is not None else 0
@@ -657,7 +667,7 @@ def get_current_user() -> dict[str, Any] | None:
         'username': row['username'],
         'role': row['role'],
         'is_protected': is_protected_system_user(row),
-        'shared_access': bool(row['shared_access']) or is_protected_system_user(row),
+        'shared_access': can_access_shared_area(row),
         'theme': row['theme'],
         'must_change_password': bool(row['must_change_password']),
     }
@@ -1505,7 +1515,7 @@ def login() -> str:
         target = consume_post_login_target()
         session.clear()
         sign_in_user(user)
-        flash('Sessão iniciada com sucesso.', 'success')
+        flash('Sessão iniciada com sucesso.', 'session-success')
         if user['must_change_password']:
             return redirect(url_for('change_password'))
         return redirect(target)
@@ -1625,15 +1635,18 @@ def recover_account():
     if get_current_user() is not None:
         return redirect(url_for('account_settings'))
     email = normalize_email(request.form.get('email', ''))
-    smtp = recovery_mail.load_settings(Path(app.config['DATABASE']).with_name('smtp.ini'))
+    smtp = recovery_mail.load_settings(smtp_config_path())
+    email_active = smtp is not None and smtp.recovery_enabled
     method = request.args.get('method', 'code')
     if method not in {'code', 'email', 'local'}:
         abort(404)
     if request.method == 'POST':
         if method == 'local':
             abort(405)
+        if method == 'email' and not email_active:
+            abort(400)
         if request.form.get('action') == 'send':
-            if method != 'email' or smtp is None:
+            if method != 'email':
                 abort(400)
             auth_form_limit('recover-email', limit=5)
             email = normalize_email(request.form.get('request_email', ''))
@@ -1666,7 +1679,7 @@ def recover_account():
                     'recovery_code.html', code=new_code, recovered=True, continue_url=url_for('login'),
                 )
             flash('E-mail ou código de recuperação inválido.', 'error')
-    return render_template('recover.html', email=email, method=method, smtp_enabled=smtp is not None)
+    return render_template('recover.html', email=email, method=method, smtp_enabled=email_active)
 
 
 def request_recovery_email(smtp: recovery_mail.MailSettings, email: str) -> None:
@@ -1709,20 +1722,140 @@ def update_theme():
 @app.route('/settings/notifications', methods=['GET', 'POST'])
 def notification_settings():
     reminders = app.config.get('DESKTOP_REMINDERS')
-    if reminders is None:
-        abort(404)
+    user = get_user_by_id(get_current_user()['id'])
+    smtp_ready = recovery_mail.load_settings(smtp_config_path()) is not None
+    email_ready = smtp_ready and valid_email(user['email'] or '')
     if request.method == 'POST':
         enabled = request.form.get('enabled', '0')
+        channel = request.form.get('channel', 'desktop')
         if enabled not in {'0', '1'}:
             abort(400)
-        if not reminders.available:
+        if channel == 'email':
+            if enabled == '1' and not email_ready:
+                flash('Para ativar os lembretes, configure o SMTP e informe o e-mail da sua conta.', 'error')
+            else:
+                execute('UPDATE users SET email_reminders = ? WHERE id = ?', (int(enabled), user['id']))
+                flash('Preferência de lembretes por e-mail salva.', 'success')
+        elif channel != 'desktop':
+            abort(400)
+        elif reminders is None or not reminders.available:
             flash('Os lembretes estão indisponíveis neste computador.', 'error')
         elif reminders.save_enabled(enabled == '1'):
             flash('Preferência de notificações salva.', 'success')
         else:
             flash('Não foi possível salvar a preferência de notificações.', 'error')
         return redirect(url_for('notification_settings'), code=303)
-    return render_template('notifications.html', available=reminders.available, enabled=reminders.is_enabled())
+    return render_template(
+        'notifications.html', available=bool(reminders and reminders.available),
+        enabled=bool(reminders and reminders.is_enabled()), smtp_ready=smtp_ready,
+        email_ready=email_ready, email_enabled=bool(user['email_reminders']), email=user['email'],
+    )
+
+
+def smtp_config_path():
+    return Path(app.config['DATABASE']).with_name('smtp.ini')
+
+
+def send_due_email_reminders(stopped=lambda: False):
+    settings = recovery_mail.load_settings(smtp_config_path())
+    if settings is None:
+        return 0
+    return email_reminders.send_due(
+        get_primary_db(), open_finance_db, settings, can_access_shared_area, stopped=stopped,
+    )
+
+
+@app.cli.command('send-due-reminders')
+def send_due_reminders_command():
+    sent = send_due_email_reminders()
+    click.echo(f'Lembretes por e-mail enviados: {sent}.')
+
+
+@contextmanager
+def email_reminder_worker(enabled=True):
+    if not enabled:
+        yield
+        return
+    stop = threading.Event()
+
+    def run():
+        while not stop.is_set():
+            try:
+                with app.app_context():
+                    send_due_email_reminders(stop.is_set)
+            except (sqlite3.Error, OSError) as error:
+                app.logger.warning('Verificação de lembretes por e-mail indisponível (%s).', type(error).__name__)
+            stop.wait(60)
+
+    thread = threading.Thread(target=run, name='INFinance email reminders', daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+
+
+@app.route('/settings/email', methods=['GET', 'POST'])
+@admin_required
+def email_settings():
+    path = smtp_config_path()
+    saved = recovery_mail.load_settings(path)
+    fields = {
+        'host': saved.host if saved else '', 'port': saved.port if saved else 587,
+        'security': saved.security if saved else 'starttls', 'sender': saved.sender if saved else '',
+        'username': saved.username if saved else '', 'recovery_enabled': bool(saved and saved.recovery_enabled),
+    }
+    user = get_user_by_id(get_current_user()['id'])
+    if request.method == 'POST':
+        action = request.form.get('action')
+        if action not in {'save', 'test'}:
+            abort(400)
+        auth_form_limit('smtp', limit=5)
+        current = request.form.get('current_password', '')
+        fields.update({
+            key: request.form.get(key, '').strip() for key in ('host', 'port', 'security', 'sender', 'username')
+        })
+        fields['recovery_enabled'] = request.form.get('recovery_enabled') == '1'
+        if len(current) > 128 or not check_password_hash(user['password_hash'], current):
+            flash('A senha atual está incorreta.', 'error')
+        else:
+            try:
+                port = fields['port']
+                if not re.fullmatch(r'[0-9]{1,5}', port):
+                    raise ValueError('Informe uma porta SMTP numérica.')
+                with _SMTP_SETTINGS_LOCK:
+                    previous = recovery_mail.load_settings(path)
+                    password = request.form.get('smtp_password', '')
+                    endpoint = (fields['host'].lower(), int(port), fields['security'], fields['username'])
+                    if not password and previous and endpoint == (
+                        previous.host.lower(), previous.port, previous.security, previous.username,
+                    ):
+                        password = previous.password
+                    candidate = recovery_mail.make_settings(
+                        fields['host'], int(port), fields['security'], fields['sender'],
+                        fields['username'], password, fields['recovery_enabled'],
+                    )
+                    if action == 'save':
+                        recovery_mail.save_settings(path, candidate)
+                if action == 'save':
+                    flash('Configuração de e-mail salva.', 'success')
+                    return redirect(url_for('email_settings'), code=303)
+                if not valid_email(user['email'] or ''):
+                    raise ValueError('Cadastre seu e-mail em Minha conta para receber o teste.')
+                recovery_mail.send_message(
+                    candidate, user['email'], 'INFinance · Teste de SMTP',
+                    'O INFinance conseguiu enviar uma mensagem com a configuração SMTP informada.',
+                )
+                flash('E-mail de teste entregue ao servidor SMTP. Confira sua caixa de entrada.', 'success')
+            except ValueError as error:
+                flash(str(error), 'error')
+            except OSError as error:
+                app.logger.warning('Falha na operação de configuração SMTP (%s).', type(error).__name__)
+                flash('A operação SMTP falhou. Confira o servidor, as credenciais e as permissões da pasta de dados.', 'error')
+    return render_template(
+        'email_settings.html', fields=fields, saved=saved is not None,
+        password_saved=bool(saved and saved.password), recipient=user['email'],
+    )
 
 
 @app.route('/account', methods=['GET', 'POST'])
@@ -1747,9 +1880,10 @@ def account_settings():
             try:
                 cursor = execute(
                     '''UPDATE users SET email = ?, recovery_code_hash = ?,
-                              email_reset_hash = NULL, email_reset_expires = NULL
+                              email_reset_hash = NULL, email_reset_expires = NULL,
+                              email_reminders = CASE WHEN email = ? COLLATE NOCASE THEN email_reminders ELSE 0 END
                        WHERE id = ? AND password_hash = ? AND is_approved = 1''',
-                    (email, digest, user['id'], user['password_hash']),
+                    (email, digest, email, user['id'], user['password_hash']),
                 )
             except sqlite3.IntegrityError:
                 get_db().rollback()
@@ -1828,7 +1962,7 @@ def remove_legacy_setup_file(user):
 @app.route('/logout', methods=['POST'])
 def logout() -> Response:
     sign_out_user()
-    flash('Sessão encerrada.', 'success')
+    flash('Sessão encerrada.', 'session-success')
     return redirect(url_for('login'))
 
 
@@ -3365,9 +3499,11 @@ if __name__ == '__main__':
             threading.Thread(
                 target=webbrowser.open, args=(f'http://{display_host}:{bound_port}/',), daemon=True,
             ).start()
-        server.run()
+        with email_reminder_worker():
+            server.run()
     else:
         print('[WARN] Waitress não encontrada. Usando servidor de desenvolvimento do Flask.')
-        app.run(host=host, port=port, debug=False)
+        with email_reminder_worker():
+            app.run(host=host, port=port, debug=False)
 
 

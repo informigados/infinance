@@ -11,6 +11,15 @@ O INFinance executa localmente com Flask, SQLite e, no aplicativo desktop, Qt We
 | Desktop | Testes nativos em Windows x64, Ubuntu 24.04 AMD64 e macOS 15 Intel e Apple Silicon. No Windows, o teste local verificou atalho, controles de janela e preservação da base após desinstalar. |
 | Interface | Navegação por teclado, atalho para conteúdo, menu móvel, temas claro e escuro e verificações no Chromium a partir de 320 px. |
 
+## Verificações preparadas para a versão 1.5.0
+
+- O cenário de atualização usa o instalador publicado da 1.4.1, verificado por SHA-256, para gerar uma conta, clientes e despesas fictícias antes da instalação candidata.
+- A verificação compara os dados antes e depois da atualização e autentica a conta no aplicativo instalado. O Ubuntu testa a instalação limpa por X11 e a atualização também por Wayland. O teste do macOS confere a versão e a arquitetura do bundle e registra a avaliação do Gatekeeper.
+- A publicação depende da auditoria Python e npm e dos quatro testes de empacotamento. Os arquivos de um rascunho são verificados antes da publicação para permitir retomada e proteger o selo Latest.
+- O instalador Windows compilado localmente registrou as versões de arquivo `1.5.0.0` e de produto `1.5.0`. O executável candidato entrou com a conta de teste criada pelo código da 1.4.1 e preservou clientes e despesas. A matriz remota e o teste de atualização pelo instalador em perfil Windows descartável aguardam execução.
+- A configuração SMTP e as notificações foram verificadas no Chromium em 320, 768 e 1280 px, nos temas claro e escuro. Um servidor TLS local recebeu o teste SMTP, o código de redefinição e um único lembrete de vencimento. Também foram verificados a cópia do código e o fechamento manual e automático dos avisos de sessão.
+- Os 113 testes passaram. Um teste no Qt abriu uma base fictícia gerada pela 1.4.1, preservou os registros e confirmou a cópia pré-migração da base antes de acrescentar as preferências de e-mail da versão 11 do esquema.
+
 ## Validação da versão 1.4.1
 
 - Os 108 testes locais passaram, incluindo os limites de tamanho e a sintaxe do e-mail. A validação mantém os formatos aceitos pelo cadastro, login e recuperação.

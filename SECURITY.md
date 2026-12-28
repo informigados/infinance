@@ -49,7 +49,8 @@ O INFinance já implementa mecanismos importantes:
 - chave secreta persistente com fallback local;
 - autorização da Área compartilhada independente da aprovação da conta e das permissões por espaço privado;
 - recursos de cadastro e recuperação com limitação de tentativas, códigos armazenados como hashes e códigos de e-mail com expiração e uso único;
-- envio de recuperação com SMTP protegido por TLS e redefinição local restrita ao ambiente de execução da instalação.
+- envio SMTP protegido por TLS, configuração reservada a administradores com confirmação da senha atual e redefinição local restrita ao ambiente de execução da instalação;
+- lembretes por e-mail optativos, limitados à conta e aos espaços aos quais ela tem acesso. As mensagens usam texto genérico.
 
 ## Divulgação responsável
 
