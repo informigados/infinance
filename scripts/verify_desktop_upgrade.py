@@ -220,7 +220,7 @@ def test_macos(previous, current, version, work, password, architecture):
     for key in ('CFBundleShortVersionString', 'CFBundleVersion'):
         if metadata.get(key) != version:
             raise RuntimeError(f'{key} contém {metadata.get(key)!r}, versão esperada {version!r}.')
-    run('lipo', '-verify_arch', architecture, executable)
+    run('lipo', executable, '-verify_arch', architecture)
     run('codesign', '--verify', '--deep', '--strict', installed)
     try:
         gatekeeper = subprocess.run(
@@ -246,7 +246,7 @@ def verify(target, previous, current, version):
         else:
             architecture = 'arm64' if target == 'macos-arm64' else 'x86_64'
             test_macos(previous, current, version, work, password, architecture)
-    print(f'Atualização 1.4.1 → {version} validada para {target}.')
+    print(f'Atualização de 1.4.1 para {version} validada em {target}.')
 
 
 def main():
