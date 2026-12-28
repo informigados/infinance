@@ -26,8 +26,9 @@ class ReleaseCheckTest(unittest.TestCase):
         self.assertEqual(fetch.call_args.args[0].full_url, LATEST_RELEASE_API)
         self.assertEqual(fetch.call_args.kwargs['timeout'], 4)
 
+    @patch('core.updates.fetch_latest_page_tag', side_effect=TimeoutError)
     @patch('core.updates.urlopen')
-    def test_absent_unsuitable_and_unavailable_releases(self, fetch):
+    def test_absent_unsuitable_and_unavailable_releases(self, fetch, fallback):
         for code, state in [(404, 'no_release'), (403, 'unavailable'), (503, 'unavailable')]:
             with self.subTest(code=code):
                 fetch.side_effect = HTTPError(LATEST_RELEASE_API, code, '', {}, None)
@@ -45,3 +46,16 @@ class ReleaseCheckTest(unittest.TestCase):
             with self.subTest(payload=payload):
                 fetch.return_value = io.BytesIO(payload)
                 self.assertEqual(check_for_update('1.2.0').state, state)
+
+    @patch('core.updates.urlopen')
+    def test_api_rate_limit_uses_official_release_page(self, fetch):
+        from unittest.mock import MagicMock
+
+        page = MagicMock()
+        page.__enter__.return_value.geturl.return_value = (
+            'https://github.com/informigados/infinance/releases/tag/v1.4.0'
+        )
+        fetch.side_effect = [HTTPError(LATEST_RELEASE_API, 429, '', {}, None), page]
+        update = check_for_update('1.3.0')
+        self.assertEqual((update.state, update.latest_version), ('available', '1.4.0'))
+        self.assertEqual(fetch.call_args.args[0].full_url, 'https://github.com/informigados/infinance/releases/latest')

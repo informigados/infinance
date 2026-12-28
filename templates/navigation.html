@@ -41,6 +41,11 @@
   ])
 ] %}
 <nav class="{{ 'nav-mobile' if mobile else 'nav-desktop' }}" aria-label="Navegação principal" {% if not mobile %}id="site-nav-desktop"{% endif %}>
+  {% if not current_user.shared_access and not active_workspace %}
+  {% if is_admin %}{{ nav_link('users', 'Usuários', 'shield') }}{% endif %}
+  {{ nav_link('account_settings', 'Minha conta', 'person', ['change_password']) }}
+  {{ nav_link('about', 'Sobre o INFinance', 'info') }}
+  {% else %}
   {{ nav_link('dashboard', 'Dashboard', 'dashboard') }}
   {% for label, glyph, items in groups %}
     {% set state = namespace(active=false) %}
@@ -56,6 +61,7 @@
       </ul>
     </details>
   {% endfor %}
+  {% endif %}
 </nav>
 {%- endmacro %}
 
@@ -83,6 +89,9 @@
 {% macro workspace_tools() -%}
 <div class="workspace-tools">
   {{ nav_link('workspaces', 'Espaços financeiros', 'space', ['workspace_members', 'workspace_transfers']) }}
+  {{ nav_link('help_page', 'Ajuda', 'info') }}
+  {% if current_user.shared_access or active_workspace %}
   {{ nav_link('finance_search', 'Buscar', 'search') }}
+  {% endif %}
 </div>
 {%- endmacro %}

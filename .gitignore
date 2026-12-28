@@ -3,6 +3,7 @@
 # =========================
 .infinance.secret
 .infinance-setup
+smtp.ini
 .desktop.lock
 desktop.ini
 .playwright-cli/

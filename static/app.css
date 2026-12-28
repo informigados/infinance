@@ -528,6 +528,30 @@ body {
   padding-block: clamp(1.25rem, 3vw, 2.25rem);
 }
 
+.account-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.field-feedback {
+  margin-top: .35rem;
+  font-size: .875rem;
+  color: var(--if-muted);
+}
+
+.field-feedback:empty {
+  margin-top: 0;
+}
+
+.field-feedback[data-state="success"] {
+  color: var(--if-accent);
+}
+
+.field-feedback[data-state="error"] {
+  color: var(--if-error);
+}
+
 .auth-main > section {
   background: var(--if-surface);
   border-color: var(--if-line);

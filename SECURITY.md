@@ -37,7 +37,7 @@ Se você identificar uma falha de segurança:
 - Não enfraquecer cabeçalhos de segurança HTTP.
 - Não expor segredos em código, logs ou commits.
 - Preservar configuração de cookies de sessão e política de sessão.
-- Evitar inclusão de arquivos sensíveis no versionamento (`.infinance.secret`, bancos locais, etc.).
+- Manter `.infinance.secret`, `smtp.ini` e bancos locais fora do versionamento.
 
 ## Escopo de segurança atual do sistema
 
@@ -46,7 +46,10 @@ O INFinance já implementa mecanismos importantes:
 - validação CSRF em rotas de escrita;
 - cabeçalhos de segurança (CSP, X-Frame-Options, etc.);
 - cookies com `HttpOnly`, `SameSite` e suporte a `Secure` condicional;
-- chave secreta persistente com fallback local.
+- chave secreta persistente com fallback local;
+- autorização da Área compartilhada independente da aprovação da conta e das permissões por espaço privado;
+- recursos de cadastro e recuperação com limitação de tentativas, códigos armazenados como hashes e códigos de e-mail com expiração e uso único;
+- envio de recuperação com SMTP protegido por TLS e redefinição local restrita ao ambiente de execução da instalação.
 
 ## Divulgação responsável
 

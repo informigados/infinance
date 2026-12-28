@@ -2,6 +2,7 @@
 {% from 'ui.html' import icon %}
 {% from 'account_fields.html' import field %}
 {% block title %}Minha conta · INFinance{% endblock %}
+{% block main_class %}account-main{% endblock %}
 {% block content %}
 <section class="w-full max-w-lg mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
   <h1 class="if-form-title">Minha conta</h1>
@@ -13,7 +14,7 @@
     <p class="text-sm text-slate-300">Ao salvar, guarde o novo código de recuperação. Ele substitui o anterior.</p>
     <button type="submit" class="if-btn if-btn-primary">{{ icon('key') }}<span>Salvar e gerar código</span></button>
   </form>
-  <p class="mt-5 text-sm"><a href="{{ url_for('change_password') }}" class="action-link underline text-emerald-300">{{ icon('key') }}<span>Alterar senha</span></a></p>
+  <p class="mt-5"><a href="{{ url_for('change_password') }}" class="action-link if-btn if-btn-secondary">{{ icon('key') }}<span>Alterar senha</span></a></p>
   <section class="mt-6 border-t border-slate-800 pt-5">
     <h2 class="text-lg font-semibold">Aparência</h2>
     <form method="post" class="mt-3 flex flex-wrap items-end gap-3">

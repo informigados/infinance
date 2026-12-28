@@ -33,7 +33,7 @@ from core.accounts import USERNAME, new_recovery_code, normalize_email, recovery
 from core.database_backup import backup_database
 from core.planning import compare_debt_payment, compare_debt_strategies, parse_number, project_investment, recovery_scenario, service_price
 from core import workspaces as workspace_store
-from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, crisis, investments, payroll, recurrences, search, statement_import, tax_register, updates
+from core import agreements, alerts, assets, cards, cash, commitments as commitment_store, crisis, investments, payroll, recurrences, recovery_mail, search, statement_import, tax_register, updates
 from core.money import migrate_legacy_amounts, reais, tax_cents, to_cents
 from core.fiscal import PGDAS_MANUAL, RULE_SOURCE, RULE_YEAR, SUBLIMIT_SOURCE, calculate_das_advanced, simulate_grouped_das
 
@@ -84,7 +84,7 @@ DATABASE = DATA_DIR / 'infinance.db'
 PDF_FONT_NAME = 'INFinanceUnicode'
 SECRET_FILE = DATA_DIR / '.infinance.secret'
 SETUP_PASSWORD_FILE = DATA_DIR / '.infinance-setup'
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 _BOOTSTRAP_LOCK = threading.Lock()
 _BOOTSTRAP_ONCE = threading.Event()
 _LOGIN_LOCK = threading.Lock()
@@ -112,6 +112,7 @@ PUBLIC_ENDPOINTS = {
     'static',
     'login',
     'register_account',
+    'registration_availability',
     'recover_account',
     'favicon_legacy',
 }
@@ -119,6 +120,7 @@ PUBLIC_ENDPOINTS = {
 POST_LOGIN_ENDPOINTS = {
     'dashboard',
     'about',
+    'help_page',
     'company',
     'clients',
     'services',
@@ -156,6 +158,7 @@ POST_LOGIN_WORKSPACE_KEY = '_post_login_workspace'
 ADMIN_ENDPOINTS = {
     'users',
     'update_user_role',
+    'update_user_shared_access',
     'approve_user',
 }
 
@@ -167,8 +170,8 @@ WRITE_EXEMPT_ENDPOINTS = {
 }
 UNSCOPED_ENDPOINTS = PUBLIC_ENDPOINTS | {
     'logout', 'users', 'approve_user', 'delete_user', 'update_user_username', 'update_user_role',
-    'account_settings', 'update_theme', 'change_password', 'about', 'workspaces', 'workspace_members',
-    'workspace_transfers', 'reverse_workspace_transfer', 'notification_settings',
+    'update_user_shared_access', 'account_settings', 'update_theme', 'change_password', 'about', 'workspaces', 'workspace_members',
+    'workspace_transfers', 'reverse_workspace_transfer', 'notification_settings', 'help_page',
 }
 WORKSPACE_ENDPOINTS: set[str] = set()
 RECURRENCE_VIEWS = {
@@ -266,7 +269,10 @@ ALLOWED_SCHEMA_ALTERS: dict[str, dict[str, str]] = {
     'users': {
         'email': 'TEXT',
         'is_approved': 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))',
+        'shared_access': 'INTEGER NOT NULL DEFAULT 1 CHECK (shared_access IN (0, 1))',
         'recovery_code_hash': 'TEXT',
+        'email_reset_hash': 'TEXT',
+        'email_reset_expires': 'INTEGER',
         'theme': "TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark', 'light'))",
     },
     'transactions': {
@@ -449,6 +455,8 @@ def init_db(db=None, *, primary=True) -> None:
         ensure_column(cur, 'users', 'email', 'TEXT')
         ensure_column(cur, 'users', 'is_approved', 'INTEGER NOT NULL DEFAULT 1 CHECK (is_approved IN (0, 1))')
         ensure_column(cur, 'users', 'recovery_code_hash', 'TEXT')
+        for column in ('shared_access', 'email_reset_hash', 'email_reset_expires'):
+            ensure_column(cur, 'users', column, ALLOWED_SCHEMA_ALTERS['users'][column])
         ensure_column(cur, 'users', 'theme', ALLOWED_SCHEMA_ALTERS['users']['theme'])
         cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)')
         if primary:
@@ -619,6 +627,12 @@ def get_user_by_username(username: str) -> sqlite3.Row | None:
     return get_primary_db().execute('SELECT * FROM users WHERE username = ?', (normalize_username(username),)).fetchone()
 
 
+def get_user_by_email(email: str) -> sqlite3.Row | None:
+    return get_primary_db().execute(
+        'SELECT * FROM users WHERE email = ? COLLATE NOCASE', (normalize_email(email),),
+    ).fetchone()
+
+
 def get_current_user() -> dict[str, Any] | None:
     cached = g.get('current_user_cache')
     if cached is not None:
@@ -642,6 +656,8 @@ def get_current_user() -> dict[str, Any] | None:
         'id': row['id'],
         'username': row['username'],
         'role': row['role'],
+        'is_protected': is_protected_system_user(row),
+        'shared_access': bool(row['shared_access']) or is_protected_system_user(row),
         'theme': row['theme'],
         'must_change_password': bool(row['must_change_password']),
     }
@@ -1343,6 +1359,8 @@ def verify_csrf() -> Response | None:
     provided = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token')
     if not expected or not provided or not secrets.compare_digest(expected.encode(), provided.encode()):
         flash(CSRF_EXPIRED_MESSAGE, 'error')
+        if request.endpoint == 'registration_availability':
+            abort(400)
         if request.endpoint in {'login', 'register_account', 'recover_account'}:
             return redirect(url_for(request.endpoint))
         if workspace_id := g.get('requested_workspace'):
@@ -1372,6 +1390,10 @@ def enforce_auth_and_permissions() -> Response | None:
 
     if workspace_id := g.get('requested_workspace'):
         g.active_workspace = workspace_store.select_workspace(get_primary_db(), user['id'], workspace_id)
+    elif not user['shared_access'] and endpoint in WORKSPACE_ENDPOINTS:
+        if endpoint == 'dashboard' and request.method in {'GET', 'HEAD'}:
+            return redirect(url_for('workspaces'))
+        abort(403)
 
     if endpoint in ADMIN_ENDPOINTS and not has_permission(user['role'], 'admin'):
         flash('Acesso restrito a administradores.', 'error')
@@ -1466,9 +1488,9 @@ def login() -> str:
                 status=429, headers={'Retry-After': str(retry_after)},
                 mimetype='text/plain',
             )
-        username = normalize_username(request.form.get('username', ''))
+        identity = request.form.get('username', '').strip()
         password = request.form.get('password', '')
-        user = get_user_by_username(username)
+        user = get_user_by_email(identity) if '@' in identity else get_user_by_username(identity)
 
         password_hash = user['password_hash'] if user is not None else _DUMMY_PASSWORD_HASH
         if len(password) > 128 or not check_password_hash(password_hash, password) or user is None:
@@ -1494,13 +1516,13 @@ def login() -> str:
     )
 
 
-def reserve_login_attempt(address: str) -> int:
+def reserve_login_attempt(address: str, limit: int = 12) -> int:
     now = time.monotonic()
     with _LOGIN_LOCK:
         while _LOGIN_ATTEMPTS and next(iter(_LOGIN_ATTEMPTS.values()))[0] <= now:
             _LOGIN_ATTEMPTS.popitem(last=False)
         expires, attempts = _LOGIN_ATTEMPTS.get(address, (now + 60, 0))
-        if attempts >= 12:
+        if attempts >= limit:
             return max(1, int(expires - now))
         if not attempts and len(_LOGIN_ATTEMPTS) >= 4096:
             return 60
@@ -1527,13 +1549,33 @@ def password_form_error(password: str) -> str | None:
     return None
 
 
-def auth_form_limit(scope: str) -> None:
-    retry_after = reserve_login_attempt(f'{scope}:{request.remote_addr or ""}')
+def auth_form_limit(scope: str, limit: int = 12) -> None:
+    retry_after = reserve_login_attempt(f'{scope}:{request.remote_addr or ""}', limit)
     if retry_after:
         abort(Response(
             'Muitas tentativas. Aguarde e tente novamente.',
             status=429, headers={'Retry-After': str(retry_after)}, mimetype='text/plain',
         ))
+
+
+@app.post('/register/availability')
+def registration_availability():
+    if get_current_user() is not None or (count_users() == 0 and not can_create_first_account()):
+        abort(403)
+    auth_form_limit('availability', limit=40)
+    field = request.form.get('field')
+    value = request.form.get('value', '')
+    if field == 'email':
+        value = normalize_email(value)
+        valid = valid_email(value)
+        existing = get_user_by_email(value) if valid else None
+    elif field == 'username':
+        value = normalize_username(value)
+        valid = bool(USERNAME.fullmatch(value))
+        existing = get_user_by_username(value) if valid else None
+    else:
+        abort(400)
+    return {'status': 'invalid' if not valid else 'in_use' if existing else 'available'}
 
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -1563,11 +1605,11 @@ def register_account():
                     if first_account and not can_create_first_account():
                         abort(403)
                     db.execute(
-                        '''INSERT INTO users (username, email, password_hash, role, is_approved,
+                        '''INSERT INTO users (username, email, password_hash, role, is_approved, shared_access,
                                               recovery_code_hash, created_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
                         (username, email, password_hash, 'admin' if first_account else 'viewer',
-                         int(first_account), digest, datetime.now().isoformat(timespec='seconds')),
+                         int(first_account), int(first_account), digest, datetime.now().isoformat(timespec='seconds')),
                     )
             except sqlite3.IntegrityError:
                 flash('Não foi possível cadastrar a conta. Verifique o e-mail e o nome de usuário ou use a recuperação de senha.', 'error')
@@ -1583,7 +1625,21 @@ def recover_account():
     if get_current_user() is not None:
         return redirect(url_for('account_settings'))
     email = normalize_email(request.form.get('email', ''))
+    smtp = recovery_mail.load_settings(Path(app.config['DATABASE']).with_name('smtp.ini'))
+    method = request.args.get('method', 'code')
+    if method not in {'code', 'email', 'local'}:
+        abort(404)
     if request.method == 'POST':
+        if method == 'local':
+            abort(405)
+        if request.form.get('action') == 'send':
+            if method != 'email' or smtp is None:
+                abort(400)
+            auth_form_limit('recover-email', limit=5)
+            email = normalize_email(request.form.get('request_email', ''))
+            request_recovery_email(smtp, email)
+            flash('Se o e-mail corresponder a uma conta aprovada, você receberá um código. Confira também o spam.', 'success')
+            return render_template('recover.html', email=email, method=method, smtp_enabled=True)
         auth_form_limit('recover')
         code = request.form.get('recovery_code', '').strip()
         password = request.form.get('password', '')
@@ -1593,10 +1649,16 @@ def recover_account():
             flash('E-mail ou código de recuperação inválido.', 'error')
         else:
             new_code, new_digest = new_recovery_code()
+            predicate = 'recovery_code_hash = ?'
+            credentials = (recovery_code_digest(code),)
+            if method == 'email':
+                predicate = 'email_reset_hash = ? AND email_reset_expires > ?'
+                credentials = (*credentials, int(time.time()))
             cursor = execute(
-                '''UPDATE users SET password_hash = ?, must_change_password = 0, recovery_code_hash = ?
-                   WHERE email = ? COLLATE NOCASE AND recovery_code_hash = ?''',
-                (generate_password_hash(password), new_digest, email, recovery_code_digest(code)),
+                f'''UPDATE users SET password_hash = ?, must_change_password = 0, recovery_code_hash = ?,
+                           email_reset_hash = NULL, email_reset_expires = NULL
+                    WHERE email = ? COLLATE NOCASE AND {predicate}''',
+                (generate_password_hash(password), new_digest, email, *credentials),
             )
             if cursor.rowcount:
                 session.clear()
@@ -1604,7 +1666,26 @@ def recover_account():
                     'recovery_code.html', code=new_code, recovered=True, continue_url=url_for('login'),
                 )
             flash('E-mail ou código de recuperação inválido.', 'error')
-    return render_template('recover.html', email=email)
+    return render_template('recover.html', email=email, method=method, smtp_enabled=smtp is not None)
+
+
+def request_recovery_email(smtp: recovery_mail.MailSettings, email: str) -> None:
+    if not valid_email(email):
+        return
+    now = int(time.time())
+    code, digest = new_recovery_code()
+    expires = now + recovery_mail.TOKEN_TTL
+    cursor = execute(
+        '''UPDATE users SET email_reset_hash = ?, email_reset_expires = ?
+           WHERE email = ? COLLATE NOCASE AND is_approved = 1
+             AND (email_reset_expires IS NULL OR email_reset_expires <= ?)''',
+        (digest, expires, email, expires - recovery_mail.RESEND_DELAY),
+    )
+    if cursor.rowcount:
+        try:
+            recovery_mail.send_code(smtp, email, code)
+        except (OSError, ValueError) as error:
+            app.logger.warning('Falha ao enviar e-mail de recuperação (%s).', type(error).__name__)
 
 
 def save_account_theme(user_id: int, theme: str | None) -> bool:
@@ -1665,7 +1746,8 @@ def account_settings():
             code, digest = new_recovery_code()
             try:
                 cursor = execute(
-                    '''UPDATE users SET email = ?, recovery_code_hash = ?
+                    '''UPDATE users SET email = ?, recovery_code_hash = ?,
+                              email_reset_hash = NULL, email_reset_expires = NULL
                        WHERE id = ? AND password_hash = ? AND is_approved = 1''',
                     (email, digest, user['id'], user['password_hash']),
                 )
@@ -1692,7 +1774,9 @@ def change_password():
             flash('Escolha uma nova senha diferente, com 12 a 128 caracteres.', 'error')
         else:
             cursor = execute(
-                'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ? AND password_hash = ?',
+                '''UPDATE users SET password_hash = ?, must_change_password = 0,
+                          email_reset_hash = NULL, email_reset_expires = NULL
+                   WHERE id = ? AND password_hash = ?''',
                 (generate_password_hash(password), user['id'], user['password_hash']),
             )
             if not cursor.rowcount:
@@ -1708,21 +1792,29 @@ def change_password():
 @app.cli.command('reset-local-password')
 @click.argument('username')
 def reset_local_password(username):
+    password = click.prompt('Nova senha', hide_input=True, confirmation_prompt=True)
+    try:
+        reset_password_for_local_user(username, password)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo('Senha alterada. Entre novamente e gere um código de recuperação em Minha conta.')
+
+
+def reset_password_for_local_user(username, password):
     user = get_user_by_username(username)
     if user is None:
-        raise click.ClickException('Usuário não encontrado nesta base de dados.')
-    password = click.prompt('Nova senha', hide_input=True, confirmation_prompt=True)
+        raise ValueError('Usuário não encontrado nesta base de dados.')
     if not valid_password(password):
-        raise click.ClickException('Escolha uma senha com 12 a 128 caracteres.')
+        raise ValueError('Escolha uma senha com 12 a 128 caracteres.')
     cursor = execute(
-        '''UPDATE users SET password_hash = ?, must_change_password = 0, recovery_code_hash = NULL
+        '''UPDATE users SET password_hash = ?, must_change_password = 0, recovery_code_hash = NULL,
+                  email_reset_hash = NULL, email_reset_expires = NULL
            WHERE id = ?''',
         (generate_password_hash(password), user['id']),
     )
     if not cursor.rowcount:
-        raise click.ClickException('Usuário não encontrado nesta base de dados.')
+        raise ValueError('Usuário não encontrado nesta base de dados.')
     remove_legacy_setup_file(user)
-    click.echo('Senha alterada. Entre novamente e gere um código de recuperação em Minha conta.')
 
 
 def remove_legacy_setup_file(user):
@@ -1744,7 +1836,7 @@ def logout() -> Response:
 @admin_required
 def users() -> str:
     all_users = fetch_all(
-        'SELECT id, username, email, role, is_approved, last_login_at FROM users ORDER BY is_approved, id'
+        'SELECT id, username, email, role, is_approved, shared_access, last_login_at FROM users ORDER BY is_approved, id'
     )
     total_users = len(all_users)
     users_view: list[dict[str, Any]] = []
@@ -1762,6 +1854,9 @@ def update_user_username(user_id: int) -> Response:
     user = get_user_by_id(user_id)
     if user is None:
         flash('Usuário não encontrado.', 'error')
+        return redirect(url_for('users'))
+    if is_protected_system_user(user):
+        flash('O nome do administrador inicial é protegido.', 'error')
         return redirect(url_for('users'))
 
     username = normalize_username(request.form.get('username', ''))
@@ -1810,13 +1905,31 @@ def update_user_role(user_id: int) -> Response:
 @app.route('/users/<int:user_id>/approve', methods=['POST'])
 @admin_required
 def approve_user(user_id: int) -> Response:
+    shared_access = request.form.get('shared_access')
+    if shared_access not in {'0', '1'}:
+        flash('Escolha se a conta terá acesso à Área compartilhada.', 'error')
+        return redirect(url_for('users'))
     cursor = execute(
-        'UPDATE users SET is_approved = 1 WHERE id = ? AND is_approved = 0', (user_id,),
+        'UPDATE users SET is_approved = 1, shared_access = ? WHERE id = ? AND is_approved = 0',
+        (int(shared_access), user_id),
     )
     if cursor.rowcount:
         flash('Conta aprovada.', 'success')
     else:
         flash('Nenhuma conta pendente encontrada.', 'error')
+    return redirect(url_for('users'))
+
+
+@app.post('/users/<int:user_id>/shared-access')
+@admin_required
+def update_user_shared_access(user_id):
+    user = get_user_by_id(user_id)
+    shared_access = request.form.get('shared_access')
+    if user is None or not user['is_approved'] or is_protected_system_user(user) or shared_access not in {'0', '1'}:
+        flash('Não foi possível alterar o acesso à Área compartilhada.', 'error')
+    else:
+        execute('UPDATE users SET shared_access = ? WHERE id = ?', (int(shared_access), user_id))
+        flash('Acesso à Área compartilhada atualizado.', 'success')
     return redirect(url_for('users'))
 
 
@@ -1899,6 +2012,11 @@ def about() -> str:
     ]
     update = updates.check_for_update(APP_VERSION) if request.method == 'POST' else None
     return render_template('about.html', authors=authors, version=APP_VERSION, update=update)
+
+
+@app.get('/ajuda')
+def help_page():
+    return render_template('help.html')
 
 
 @app.route('/company', methods=['GET', 'POST'])

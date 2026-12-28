@@ -8,10 +8,12 @@
     <p class="if-form-subtitle">Organize suas finanças por titular. Cada espaço tem seus próprios lançamentos e relatórios.</p>
     <a class="action-link if-btn if-btn-secondary mb-4" href="{{ url_for('workspace_transfers') }}">{{ icon('compare') }}<span>Saldos consolidados e transferências entre espaços</span></a>
     <ul class="space-y-3">
+      {% if current_user.shared_access %}
       <li class="rounded-xl bg-slate-950 p-4">
         <a class="text-link text-emerald-300 underline" href="{{ url_for('dashboard') }}">{{ icon('space', 'inline-icon') }} Área compartilhada</a>
-        <p class="text-sm text-slate-400 mt-1">Base original da instalação, acessível às contas aprovadas conforme o perfil.</p>
+        <p class="text-sm text-slate-400 mt-1">Espaço padrão da instalação, disponível para contas autorizadas.</p>
       </li>
+      {% endif %}
       {% for space in spaces %}
       <li class="rounded-xl bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -22,6 +24,8 @@
         <a class="action-link if-btn if-btn-sm if-btn-secondary" href="{{ url_for('workspace_members', workspace_id=space.id) }}">{{ icon('shield') }}<span>Acessos</span></a>
         {% endif %}
       </li>
+      {% else %}
+      {% if not current_user.shared_access %}<li class="text-slate-400">Nenhum espaço privado disponível. Crie um espaço para começar.</li>{% endif %}
       {% endfor %}
     </ul>
   </section>

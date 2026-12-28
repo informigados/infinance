@@ -1,5 +1,14 @@
 # Histórico de alterações
 
+## 1.4.0
+
+- Cadastro com consulta de disponibilidade de e-mail e nome de usuário e confirmação de senha durante a digitação. Login aceita e-mail ou nome de usuário.
+- Na aprovação de uma conta, o administrador pode liberar a Área compartilhada ou limitar o acesso aos espaços privados. O administrador inicial mantém seu acesso e o nome protegido.
+- Recuperação por código enviado por e-mail com SMTP configurável, por código guardado e por redefinição local no desktop ou no terminal.
+- Ajuda integrada ao menu com orientações sobre as telas, os espaços financeiros e a recuperação de acesso.
+- Verificação de atualizações com alternativa pela página oficial do GitHub.
+- Rodapé centralizado, ícones nos dados da empresa e nos espaços, cards de conta centralizados e ações padronizadas em Compromissos, Dívidas e Planejamento.
+
 ## 1.3.0
 
 - Os lembretes do aplicativo desktop passaram para **Configurações → Notificações**, com acesso também em **Alertas e agenda**.

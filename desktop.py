@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, QLockFile, QSettings, Qt, QTimer, QUrl, Sign
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QLineEdit, QMainWindow, QMessageBox, QSystemTrayIcon
 from waitress import create_server
 
 
@@ -135,6 +135,32 @@ class DesktopReminders(QObject):
             self.tray.showMessage('INFinance', 'Há vencimentos que precisam de atenção. Confira a agenda no aplicativo.')
 
 
+def prompt_local_password_reset(app):
+    from app import reset_password_for_local_user
+
+    title = 'Redefinição local de senha'
+    username, accepted = QInputDialog.getText(None, title, 'Nome de usuário')
+    if not accepted:
+        return 0
+    password, accepted = QInputDialog.getText(None, title, 'Nova senha', QLineEdit.EchoMode.Password)
+    if not accepted:
+        return 0
+    confirmation, accepted = QInputDialog.getText(None, title, 'Confirme a senha', QLineEdit.EchoMode.Password)
+    if not accepted:
+        return 0
+    if confirmation != password:
+        QMessageBox.warning(None, title, 'As senhas não conferem. Abra a redefinição novamente.')
+        return 1
+    try:
+        with app.app_context():
+            reset_password_for_local_user(username, password)
+    except ValueError as error:
+        QMessageBox.warning(None, title, str(error))
+        return 1
+    QMessageBox.information(None, title, 'Senha alterada. Entre novamente e gere um código em Minha conta.')
+    return 0
+
+
 def main():
     if sys.platform == 'win32':
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('INformigados.INFinance')
@@ -154,6 +180,9 @@ def main():
         if not smoke_test:
             QMessageBox.information(None, 'INFinance', 'O INFinance já está aberto para esta base de dados.')
         return 1
+
+    if '--reset-local-password' in sys.argv:
+        return prompt_local_password_reset(app)
 
     app.config.update(TRUSTED_HOSTS=['127.0.0.1'], ALLOW_LOCAL_SETUP=True, INFINANCE_DESKTOP=True)
     server = create_server(app, host='127.0.0.1', port=0, threads=4, clear_untrusted_proxy_headers=True)

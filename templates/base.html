@@ -43,7 +43,7 @@
         <div class="header-navigation">
           {{ navigation() }}
           {% if active_workspace or show_workspace %}
-            <p class="workspace-context">{{ active_workspace.name if active_workspace else 'Área compartilhada' }}</p>
+            <p class="workspace-context">{{ icon('space', 'inline-icon') }} {{ active_workspace.name if active_workspace else 'Área compartilhada' }}</p>
           {% endif %}
         </div>
         {% endif %}
@@ -60,7 +60,7 @@
       </div>
       <div class="drawer-content">
         {% if active_workspace or show_workspace %}
-          <p class="workspace-context">{{ active_workspace.name if active_workspace else 'Área compartilhada' }}</p>
+          <p class="workspace-context">{{ icon('space', 'inline-icon') }} {{ active_workspace.name if active_workspace else 'Área compartilhada' }}</p>
         {% endif %}
         {{ workspace_tools() }}
         {{ navigation(true) }}
@@ -75,7 +75,7 @@
     {% else %}
       {% set main_classes = main_classes + ' page-main' %}
     {% endif %}
-    <main id="main-content" tabindex="-1" class="{{ main_classes }}">
+    <main id="main-content" tabindex="-1" class="{{ main_classes }} {% block main_class %}{% endblock %}">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
           <div class="space-y-3 mb-6">
@@ -89,7 +89,7 @@
     </main>
 
     <footer class="site-footer">
-      <div class="site-container py-6 text-sm text-slate-400 space-y-1">
+      <div class="site-container py-6 text-sm text-slate-400 space-y-1 text-center">
         <p>{{ now_year }} © INFinance. Todos os Direitos Reservados.</p>
         <p>Projetado por <a href="https://informigados.com.br" target="_blank" rel="noopener noreferrer" class="text-emerald-300 hover:text-emerald-200 underline underline-offset-2">{{ icon('external', 'inline-icon') }} INformigados</a>.</p>
       </div>

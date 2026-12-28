@@ -4,7 +4,7 @@
 {% block title %}Planos de crise · INFinance{% endblock %}
 {% block content %}
 <section class="space-y-5">
-  <a class="action-link text-emerald-300 underline" href="{{ url_for('planning') }}">{{ icon('back') }}<span>Voltar ao planejamento</span></a>
+  <a class="action-link if-btn if-btn-secondary" href="{{ url_for('planning') }}">{{ icon('back') }}<span>Voltar ao planejamento</span></a>
   <h1 class="if-form-title">Planos de crise</h1>
   <p class="if-form-subtitle">Compare o mês esperado, um cenário de perda e o saldo após as medidas previstas. O plano registra premissas e ações, sem movimentar o caixa.</p>
   {% for plan in plans %}

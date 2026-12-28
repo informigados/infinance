@@ -265,6 +265,91 @@
     });
   }
 
+  function showFieldFeedback(feedback, text, state) {
+    feedback.textContent = text;
+    feedback.dataset.state = state;
+  }
+
+  function wireRegistrationAvailability() {
+    var form = document.querySelector('[data-registration-check]');
+    if (!form) return;
+    var messages = {
+      email: {
+        invalid: 'Informe um e-mail válido.',
+        available: 'E-mail disponível.',
+        in_use: 'E-mail em uso.'
+      },
+      username: {
+        invalid: 'Use de 3 a 40 letras, números, pontos, hífens ou sublinhados. Comece com uma letra ou número.',
+        available: 'Nome de usuário disponível.',
+        in_use: 'Nome de usuário em uso.'
+      }
+    };
+    Object.keys(messages).forEach(function (field) {
+      var input = form.elements[field];
+      var feedback = document.getElementById(field + '-feedback');
+      var timer;
+      var pending;
+      function check() {
+        window.clearTimeout(timer);
+        if (pending) pending.abort();
+        var value = input.value.trim();
+        showFieldFeedback(feedback, '', '');
+        if (!value) return;
+        var valid = field === 'email' ? input.validity.valid : /^[a-z0-9][a-z0-9._-]{2,39}$/i.test(value);
+        if (!valid) {
+          showFieldFeedback(feedback, messages[field].invalid, 'error');
+          return;
+        }
+        timer = window.setTimeout(async function () {
+          var controller = new AbortController();
+          pending = controller;
+          try {
+            var body = new URLSearchParams({field: field, value: value});
+            var response = await fetch(form.dataset.registrationCheck, {
+              method: 'POST',
+              body: body,
+              signal: controller.signal,
+              headers: {'X-CSRF-Token': form.elements._csrf_token.value}
+            });
+            if (!response.ok) throw new Error();
+            var status = (await response.json()).status;
+            if (!controller.signal.aborted) {
+              showFieldFeedback(feedback, messages[field][status], status === 'available' ? 'success' : 'error');
+            }
+          } catch {
+            if (!controller.signal.aborted) {
+              showFieldFeedback(feedback, 'Consulta indisponível. O cadastro verificará este campo ao enviar.', '');
+            }
+          }
+        }, 450);
+      }
+      input.addEventListener('input', check);
+      if (input.value) check();
+    });
+  }
+
+  function wirePasswordConfirmation() {
+    document.querySelectorAll('[data-password-match]').forEach(function (form) {
+      var password = form.elements.password;
+      var confirmation = form.elements.password_confirmation;
+      var feedback = document.getElementById('password_confirmation-feedback');
+      function compare() {
+        var filled = Boolean(password.value && confirmation.value);
+        var matches = password.value === confirmation.value;
+        confirmation.setCustomValidity(filled && !matches ? 'As senhas não conferem.' : '');
+        showFieldFeedback(
+          feedback,
+          filled ? (matches ? 'As senhas conferem.' : 'As senhas não conferem.') : '',
+          filled ? (matches ? 'success' : 'error') : ''
+        );
+      }
+      password.addEventListener('input', compare);
+      confirmation.addEventListener('input', compare);
+      compare();
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     ensureButtonTypes();
     wireConfirmDialogs();
@@ -274,6 +359,8 @@
     wireMobileMenu();
     wireDesktopNavigation();
     wireThemeSwitches();
+    wireRegistrationAvailability();
+    wirePasswordConfirmation();
     bindLabelsToInputs();
   });
 })();

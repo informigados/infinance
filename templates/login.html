@@ -4,7 +4,7 @@
 {% block content %}
 <section class="w-full max-w-md mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
   <h1 class="if-form-title">Acesso ao INFinance</h1>
-  <p class="if-form-subtitle">Entre com seu usuário para acessar o painel financeiro.</p>
+  <p class="if-form-subtitle">Entre com seu e-mail ou nome de usuário.</p>
   {% if first_account and registration_available %}
   <a href="{{ url_for('register_account') }}" class="action-link if-btn if-btn-primary if-btn-block mt-5">{{ icon('user-plus') }}<span>Criar conta de administrador</span></a>
   {% elif first_account %}
@@ -15,8 +15,8 @@
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 
     <div>
-      <label for="username" class="block text-sm text-slate-300 mb-2">Usuário</label>
-      <input id="username" type="text" name="username" autocomplete="username" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
+      <label for="username" class="block text-sm text-slate-300 mb-2">E-mail ou nome de usuário</label>
+      <input id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" class="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 outline-none" required>
     </div>
 
     <div>

@@ -5,14 +5,43 @@
 {% block content %}
 <section class="w-full max-w-md mx-auto rounded-3xl bg-slate-900 border border-slate-800 p-6">
   <h1 class="if-form-title">Recuperar senha</h1>
-  <p class="if-form-subtitle">Use o e-mail da conta e o código de recuperação que você guardou.</p>
-  <form method="post" class="if-form space-y-4">
+  <p class="if-form-subtitle">Escolha o método de recuperação disponível para sua conta.</p>
+  <nav class="flex flex-wrap gap-2" aria-label="Métodos de recuperação">
+    {% for option, label, glyph in [('email', 'Por e-mail', 'mail'), ('code', 'Com código guardado', 'key'), ('local', 'Redefinição local', 'shield')] %}
+    <a href="{{ url_for('recover_account', method=option) }}" class="action-link if-btn {{ 'if-btn-primary' if method == option else 'if-btn-secondary' }}" {% if method == option %}aria-current="page"{% endif %}>{{ icon(glyph) }}<span>{{ label }}</span></a>
+    {% endfor %}
+  </nav>
+  {% if method == 'local' %}
+  <div class="mt-5 space-y-3 text-sm text-slate-300">
+    <p>Use a redefinição local quando não puder acessar o e-mail ou o código guardado. Somente quem administra o computador e tem acesso à pasta de dados pode executar esses passos.</p>
+    <p><strong>Instalador desktop.</strong> Feche o aplicativo e execute <code class="break-words">INFinance.exe --reset-local-password</code> no Windows. No Linux ou macOS, execute o binário INFinance com o mesmo argumento. Informe seu usuário e a nova senha na janela que abrir.</p>
+    <p><strong>Instalação pelo código-fonte.</strong> No diretório do projeto, com o mesmo ambiente e diretório de dados da instalação, execute <code class="break-words">python -m flask --app app reset-local-password NOME_DE_USUARIO</code>.</p>
+    <p>Entre com a nova senha e gere um novo código de recuperação em Minha conta. Se o sistema estiver em um servidor, procure quem administra a instalação.</p>
+  </div>
+  {% else %}
+  {% if method == 'email' %}
+  {% if smtp_enabled %}
+  <form method="post" action="{{ url_for('recover_account', method='email') }}" class="if-form space-y-4">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="send">
+    {{ field('request_email', 'E-mail para receber o código', 'email', 'email', email, maxlength=254) }}
+    <button type="submit" class="if-btn if-btn-secondary">{{ icon('mail') }}<span>Enviar código</span></button>
+  </form>
+  {% else %}
+  <p class="mt-5 text-sm text-slate-300">O envio por e-mail ainda não está configurado nesta instalação. Use o código guardado ou a redefinição local. O responsável pela instalação pode configurar o SMTP no arquivo <code>smtp.ini</code> da pasta de dados.</p>
+  {% endif %}
+  {% endif %}
+  {% if method == 'code' or smtp_enabled or email %}
+  <form method="post" class="if-form space-y-4" data-password-match>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <p class="text-sm text-slate-300">{{ 'Use o código enviado por e-mail em até 15 minutos.' if method == 'email' else 'Use o e-mail da conta e o código guardado no cadastro ou em Minha conta.' }}</p>
     {{ field('email', 'E-mail', 'email', 'email', email, maxlength=254) }}
-    {{ field('recovery_code', 'Código de recuperação', 'password', maxlength=32) }}
+    {{ field('recovery_code', 'Código enviado por e-mail' if method == 'email' else 'Código de recuperação', 'password', 'one-time-code' if method == 'email' else 'off', maxlength=32) }}
     {{ new_password_fields() }}
     <button type="submit" class="if-btn if-btn-primary if-btn-block">{{ icon('key') }}<span>Redefinir senha</span></button>
   </form>
+  {% endif %}
+  {% endif %}
   <p class="mt-5 text-sm"><a href="{{ url_for('login') }}" class="action-link underline text-emerald-300">{{ icon('back') }}<span>Voltar ao login</span></a></p>
 </section>
 {% endblock %}

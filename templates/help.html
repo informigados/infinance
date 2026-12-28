@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% from 'ui.html' import icon %}
+{% block title %}Ajuda · INFinance{% endblock %}
+{% set sections = [
+  ('dashboard', 'Dashboard', 'dashboard', [
+    ('Painel executivo', 'Veja o saldo das contas, as reservas, os compromissos a pagar, as receitas, as despesas e o resultado do espaço em uso. Os atalhos abrem as operações relacionadas.')
+  ]),
+  ('cadastros', 'Cadastros', 'folder', [
+    ('Clientes', 'Cadastre, filtre e edite clientes. Selecione o cliente ao lançar uma entrada ou registrar um contrato.'),
+    ('Serviços', 'Cadastre seus serviços e mantenha os dados usados nos lançamentos, na emissão de notas e nas estimativas tributárias.')
+  ]),
+  ('financeiro', 'Financeiro', 'wallet', [
+    ('Entradas', 'Registre receitas de pessoa física ou jurídica. Informe cliente, serviço, situação do recebimento, conta de caixa e dados da nota fiscal quando aplicáveis. Use os filtros para localizar lançamentos.'),
+    ('Despesas', 'Registre saídas por categoria, data e conta. Acompanhe despesas fixas e filtre os lançamentos do período.'),
+    ('Contas e transferências', 'Cadastre contas, dinheiro em espécie e reservas. Registre transferências entre contas do mesmo espaço. Importe extratos e concilie cada movimento com um lançamento existente ou registre a diferença.'),
+    ('Cartões e faturas', 'Cadastre cartões, acompanhe compras e parcelas por fatura e registre os pagamentos na conta de origem.'),
+    ('Compromissos', 'Controle contas a pagar e a receber, parcelas, vencimentos e liquidações parciais. Abra a agenda, gerencie recorrências ou inclua os compromissos liquidados na lista.'),
+    ('Contratos', 'Acompanhe acordos comerciais, vigências, condições e renovações. Abra cada contrato para consultar ou registrar eventos.'),
+    ('Dívidas', 'Registre credores, parcelas e saldos informados para quitação. Abra uma dívida para consultar detalhes ou use Simular antecipação para comparar cenários.')
+  ]),
+  ('fiscal', 'Fiscal', 'receipt', [
+    ('DAS e Fator R', 'Consulte estimativas do Simples Nacional e acompanhe o Fator R. Use o cálculo agrupado para separar receitas por atividade e consulte o registro tributário e as estimativas do titular.'),
+    ('Simulador tributário', 'Compare cenários de tributação com valores informados por você. Confira as premissas de cada cálculo antes de usar o resultado no planejamento.')
+  ]),
+  ('gestao', 'Gestão', 'chart', [
+    ('Relatório mensal', 'Selecione mês e filtros para conferir o resultado financeiro. Exporte pelos formatos oferecidos na tela.'),
+    ('Orçamento', 'Organize limites por categoria e compare o planejado com os valores lançados no período.'),
+    ('Planejamento', 'Simule recuperação financeira, precificação, antecipação de dívida e investimentos. Use Estratégias de quitação para comparar a ordem de pagamento e Planos de crise para registrar cenários, ações e prazos.'),
+    ('Alertas e agenda', 'Acompanhe vencimentos e outras pendências. Abra a agenda para ver datas e exportá-las quando precisar.'),
+    ('Patrimônio', 'Registre bens e outros itens patrimoniais. Abra as carteiras de investimento para acompanhar posições e movimentações.')
+  ]),
+  ('configuracoes', 'Configurações', 'settings', [
+    ('Empresa', 'Preencha os dados da empresa, o regime tributário, o quadro de funcionários e os valores de folha e pró-labore usados nas estimativas.'),
+    ('Minha conta e Alterar senha', 'Atualize o e-mail, gere um código de recuperação, escolha o tema e troque a senha com a senha atual. Guarde o código atual em local seguro.'),
+    ('Notificações', 'Na versão desktop, configure os lembretes de vencimento exibidos pelo aplicativo.'),
+    ('Usuários', 'Administradores veem o total de contas e as aprovações pendentes. Ao aprovar, escolhem se a pessoa pode entrar na Área compartilhada. Também podem revisar o perfil e o acesso de contas aprovadas.'),
+    ('Sobre o INFinance', 'Consulte a versão instalada, procure atualizações e abra as publicações do projeto.')
+  ]),
+  ('espacos', 'Espaços financeiros', 'space', [
+    ('Área compartilhada', 'É o espaço padrão da instalação. O administrador inicial mantém acesso. As demais contas precisam de autorização para entrar, e o perfil define as ações disponíveis.'),
+    ('Espaços privados', 'Toda conta aprovada pode criar um espaço pessoal (PF) ou empresarial (PJ). Abra o espaço pelo nome. Se você for titular, use Acessos para compartilhar com uma conta aprovada em modo de leitura ou operação.'),
+    ('Saldos consolidados e transferências', 'Consulte os saldos dos espaços dos quais você é titular e registre transferências entre as contas desses espaços.')
+  ]),
+  ('buscar', 'Buscar', 'search', [
+    ('Busca financeira', 'Pesquise registros do espaço aberto. Confira o nome do espaço no cabeçalho antes de pesquisar e abra o resultado para ver o registro de origem.')
+  ]),
+  ('recuperacao', 'Acesso e recuperação', 'key', [
+    ('Cadastro e login', 'O cadastro indica se o e-mail e o nome de usuário estão disponíveis e se as senhas conferem. Guarde o código exibido. Após a aprovação, entre com seu e-mail ou seu nome de usuário.'),
+    ('Por e-mail', 'Na tela de login, abra Esqueci minha senha e selecione Por e-mail. Se o SMTP estiver configurado, solicite um código e use-o em até 15 minutos. Confira a caixa de spam.'),
+    ('Com o código guardado', 'Na opção Com código guardado, informe o e-mail da conta e o código que você salvou no cadastro ou em Minha conta. Guarde o novo código exibido depois de redefinir.'),
+    ('Redefinição local', 'Quando precisar recuperar a conta sem e-mail e sem código, consulte a opção Redefinição local na tela de recuperação. Essa opção exige acesso à pasta de dados da instalação no computador que hospeda o INFinance.')
+  ])
+] %}
+{% block content %}
+<div class="space-y-6">
+  <header>
+    <h1 class="if-form-title">Ajuda</h1>
+    <p class="if-form-subtitle">Encontre a função que procura pelo nome que aparece no menu.</p>
+    <nav class="flex flex-wrap gap-2" aria-label="Tópicos da ajuda">
+      {% for id, title, glyph, items in sections %}
+      <a class="action-link if-btn if-btn-secondary if-btn-sm" href="#{{ id }}">{{ icon(glyph) }}<span>{{ title }}</span></a>
+      {% endfor %}
+    </nav>
+  </header>
+  {% for id, title, glyph, items in sections %}
+  <section id="{{ id }}" class="rounded-3xl bg-slate-900 border border-slate-800 p-5 space-y-4" aria-labelledby="{{ id }}-title">
+    <h2 id="{{ id }}-title" class="action-link text-xl font-semibold">{{ icon(glyph) }}<span>{{ title }}</span></h2>
+    <dl class="grid sm:grid-cols-2 gap-4">
+      {% for label, description in items %}
+      <div>
+        <dt class="font-semibold">{{ label }}</dt>
+        <dd class="mt-1 text-sm text-slate-300">{{ description }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

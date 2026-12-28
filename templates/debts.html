@@ -6,7 +6,9 @@
 <section class="space-y-5">
   <h1 class="if-form-title">Dívidas</h1>
   <p class="if-form-subtitle">Acompanhe credores, cronograma e saldos para quitação informados.</p>
-  <p><a class="text-link text-emerald-300 underline" href="{{ url_for('planning', scenario='debt') }}">{{ icon('calc', 'inline-icon') }} Simular antecipação</a></p>
+  <div class="flex flex-wrap gap-2">
+    <a class="action-link if-btn if-btn-secondary" href="{{ url_for('planning', scenario='debt') }}">{{ icon('calc') }}<span>Simular antecipação</span></a>
+  </div>
   <ul class="space-y-3">
     {% for debt in debts %}
     <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">

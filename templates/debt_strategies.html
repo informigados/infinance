@@ -3,7 +3,7 @@
 {% block title %}Estratégias de quitação · INFinance{% endblock %}
 {% block content %}
 <section class="space-y-5">
-  <a class="action-link text-emerald-300 underline" href="{{ url_for('planning', scenario='debt') }}">{{ icon('back') }}<span>Voltar ao planejamento</span></a>
+  <a class="action-link if-btn if-btn-secondary" href="{{ url_for('planning', scenario='debt') }}">{{ icon('back') }}<span>Voltar ao planejamento</span></a>
   <h1 class="if-form-title">Estratégias de quitação</h1>
   <p class="if-form-subtitle">Compare as parcelas mínimas, a avalanche de juros e a bola de neve. Use saldos, taxas mensais e parcelas fornecidos pelo credor. As simulações presumem juros fixos e pagamento no fim do mês, sem multas, descontos ou tarifas.</p>
   <form method="post" class="if-form space-y-5 rounded-2xl bg-slate-900 border border-slate-800 p-5">

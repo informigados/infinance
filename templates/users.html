@@ -4,7 +4,13 @@
 {% block content %}
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 overflow-hidden">
     <h1 class="text-2xl font-bold">Usuários cadastrados</h1>
-    <p class="text-sm text-slate-400 mt-2">{{ total_users }} conta(s). Confirme a identidade da pessoa antes de aprovar seu acesso à base financeira desta instalação.</p>
+    {% set approved = users|selectattr('is_approved')|list|length %}
+    <p class="if-form-subtitle">Confirme a identidade antes de aprovar cada conta. Escolha quem pode acessar a Área compartilhada. Contas aprovadas podem criar espaços privados.</p>
+    <dl class="flex flex-wrap gap-4" aria-label="Resumo de usuários">
+      <div class="rounded-xl bg-slate-950 p-3"><dt>Total de contas</dt><dd class="text-xl font-semibold">{{ total_users }}</dd></div>
+      <div class="rounded-xl bg-slate-950 p-3"><dt>Aprovadas</dt><dd class="text-xl font-semibold">{{ approved }}</dd></div>
+      <div class="rounded-xl bg-slate-950 p-3"><dt>Pendentes</dt><dd class="text-xl font-semibold">{{ total_users - approved }}</dd></div>
+    </dl>
     <div class="mt-5">
       <table class="w-full text-sm users-table" role="table" aria-label="Usuários cadastrados">
         <thead role="rowgroup">
@@ -22,11 +28,15 @@
             <td role="cell" class="py-3 pr-4"><span class="user-field-label" aria-hidden="true">ID</span>{{ user.id }}</td>
             <td role="cell" class="py-3 pr-4">
               <span class="user-field-label" aria-hidden="true">Usuário e e-mail</span>
+              {% if user.is_protected %}
+              <p class="font-semibold">{{ user.username }}</p>
+              {% else %}
               <form method="post" action="{{ url_for('update_user_username', user_id=user.id) }}" class="user-edit-row">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="text" name="username" value="{{ user.username }}" minlength="3" maxlength="40" required aria-label="Nome de usuário de {{ user.username }}" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 outline-none user-name-input">
                 <button type="submit" class="if-btn if-btn-sm if-btn-secondary">{{ icon('edit') }}<span>Renomear</span></button>
               </form>
+              {% endif %}
               <p class="mt-2 text-sm text-slate-400">{{ user.email or 'E-mail ainda não cadastrado' }}</p>
               {% if user.is_protected %}
               <div class="mt-2 inline-flex items-center gap-2">
@@ -37,7 +47,9 @@
             </td>
             <td role="cell" class="py-3 pr-4">
               <span class="user-field-label" aria-hidden="true">Perfil</span>
-              {% if user.is_approved %}
+              {% if user.is_protected %}
+              <span>Administrador</span>
+              {% elif user.is_approved %}
               <form method="post" action="{{ url_for('update_user_role', user_id=user.id) }}" class="user-edit-row">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <select name="role" aria-label="Perfil de {{ user.username }}" class="rounded-xl bg-slate-950 border border-slate-700 px-2 py-1 outline-none">
@@ -50,13 +62,31 @@
               {% else %}
               <span class="text-sm text-amber-200">Aguardando aprovação</span>
               {% endif %}
+              {% if user.is_protected %}
+              <p class="mt-2 text-sm text-slate-400">Área compartilhada liberada</p>
+              {% elif user.is_approved %}
+              <form method="post" action="{{ url_for('update_user_shared_access', user_id=user.id) }}" class="user-edit-row mt-2">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <select name="shared_access" aria-label="Área compartilhada para {{ user.username }}" class="rounded-xl bg-slate-950 border border-slate-700 px-2 py-1">
+                  <option value="1" {{ 'selected' if user.shared_access else '' }}>Compartilhada liberada</option>
+                  <option value="0" {{ 'selected' if not user.shared_access else '' }}>Somente espaços privados</option>
+                </select>
+                <button type="submit" class="if-btn if-btn-sm if-btn-secondary">{{ icon('save') }}<span>Salvar acesso</span></button>
+              </form>
+              {% endif %}
             </td>
             <td role="cell" class="py-3 pr-4 text-slate-400"><span class="user-field-label" aria-hidden="true">Último login</span>{{ user.last_login_at or 'nunca' }}</td>
             <td role="cell" class="py-3 pr-4">
               <span class="user-field-label" aria-hidden="true">Ações</span>
               {% if not user.is_approved %}
-              <form method="post" action="{{ url_for('approve_user', user_id=user.id) }}" class="mb-2" data-confirm="Aprovar o acesso de {{ user.username }} à base financeira?">
+              <form method="post" action="{{ url_for('approve_user', user_id=user.id) }}" class="mb-2 space-y-2" data-confirm="Aprovar a conta de {{ user.username }} com o acesso selecionado?">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <label for="shared-access-{{ user.id }}" class="block text-sm">Área compartilhada</label>
+                <select required id="shared-access-{{ user.id }}" name="shared_access" class="block rounded-xl bg-slate-950 border border-slate-700 px-2 py-1">
+                  <option value="">Escolha o acesso</option>
+                  <option value="0">Não permitir</option>
+                  <option value="1">Permitir</option>
+                </select>
                 <button type="submit" class="if-btn if-btn-sm if-btn-primary">{{ icon('shield') }}<span>Aprovar conta</span></button>
               </form>
               {% endif %}

@@ -4,12 +4,18 @@ O INFinance executa localmente com Flask, SQLite e, no aplicativo desktop, Qt We
 
 | Área | Verificação |
 | --- | --- |
-| Acesso | Cadastro, recuperação local, aprovação de contas, CSRF e autorização por espaço em rotas, arquivos e exportações. |
+| Acesso | Cadastro, autenticação por e-mail ou usuário, recuperação da conta, aprovação, CSRF e autorização por espaço em rotas, arquivos e exportações. |
 | Dados | Migrações versionadas, backup SQLite, restauração com permissões preservadas, criptografia autenticada opcional e testes de rejeição de senha ou arquivo inválido. |
 | Financeiro | Centavos, transferências, cartões, baixas e estornos, projeção, conciliação, recorrências, contratos, dívidas e patrimônio. |
 | Fiscal | Cenários de 2026 com valores informados pelo usuário. A interface documenta as premissas de cada estimativa. O controle local de DAS guarda previsão, apuração informada, revisões e baixas por competência. |
 | Desktop | Testes nativos em Windows x64, Ubuntu 24.04 AMD64 e macOS 15 Intel e Apple Silicon. No Windows, o teste local verificou atalho, controles de janela e preservação da base após desinstalar. |
 | Interface | Navegação por teclado, atalho para conteúdo, menu móvel, temas claro e escuro e verificações no Chromium a partir de 320 px. |
+
+## Validação da versão 1.4.0
+
+- A suíte de 106 testes inclui login por e-mail, disponibilidade no cadastro, aprovação com e sem Área compartilhada, criação de espaço privado, proteção da conta inicial, expiração e uso único do código enviado por SMTP simulado.
+- O Chromium conferiu a Ajuda, o Dashboard, as telas de conta, Compromissos e Dívidas entre 320 e 1280 px. A captura do README usa uma base de demonstração isolada.
+- A consulta real ao GitHub reconheceu a publicação 1.3.0 a partir da versão candidata. Um teste cobre o uso da página oficial quando a API limita solicitações.
 
 ## Validação da versão 1.2.0
 

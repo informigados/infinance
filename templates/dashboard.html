@@ -7,7 +7,15 @@
   <section>
     <h1 class="if-form-title dashboard-title">Painel executivo</h1>
     <p class="text-slate-400 mt-2">Visão consolidada de receitas recebidas, despesas, tributos estimados e resultado operacional.</p>
-    <p class="text-slate-500 mt-1 text-sm">{{ company.company_name }} · {{ company.employees_count }} funcionário(s) · {{ company.tax_regime }}</p>
+    <ul class="flex flex-wrap gap-x-4 gap-y-2 mt-2 text-sm text-slate-400" aria-label="Dados da empresa">
+      {% for glyph, label in [
+        ('building', company.company_name),
+        ('users', company.employees_count ~ (' funcionário' if company.employees_count == 1 else ' funcionários')),
+        ('receipt', company.tax_regime)
+      ] %}
+      <li class="action-link break-words">{{ icon(glyph) }}<span>{{ label }}</span></li>
+      {% endfor %}
+    </ul>
   </section>
 
   <section class="rounded-3xl bg-slate-900 border border-slate-800 p-5 space-y-4">

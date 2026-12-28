@@ -113,7 +113,7 @@ class UpdateRegressions(unittest.TestCase):
         with admin.session_transaction() as session:
             self.assertIn('_csrf_token', session)
             token = session['_csrf_token']
-        self.assertEqual(admin.post(approval, data={'_csrf_token': token}).location, '/users')
+        self.assertEqual(admin.post(approval, data={'_csrf_token': token, 'shared_access': '1'}).location, '/users')
         self.assertEqual(self.login('Senha-ficticia-123', 'colaborador').location, '/')
         self.assertEqual(self.client.get('/').status_code, 200)
         self.assertEqual(self.client.get('/users').location, '/')
@@ -121,6 +121,81 @@ class UpdateRegressions(unittest.TestCase):
             '_csrf_token': self.csrf('/account'), 'email': 'new@example.test', 'current_password': 'Senha-ficticia-123',
         })
         self.code_from(response)
+
+    def test_shared_area_access_is_separate_from_private_spaces(self):
+        self.assertEqual(self.register().status_code, 201)
+        self.assertEqual(self.login('Senha-ficticia-123').location, '/')
+        admin = self.client
+        self.client = finance.app.test_client()
+        self.assertEqual(self.register('particular', 'privado@example.test').status_code, 201)
+        with finance.app.app_context():
+            member = finance.get_user_by_username('particular')
+            member_id = member['id']
+        self.client, admin = admin, self.client
+        token = self.csrf('/users')
+        self.client.post(f'/users/{member_id}/approve', data={'_csrf_token': token, 'shared_access': '0'})
+        self.client.post('/users/1/shared-access', data={'_csrf_token': token, 'shared_access': '0'})
+        self.assertEqual(self.client.get('/').status_code, 200)
+        self.client, admin = admin, self.client
+        self.assertEqual(self.login('Senha-ficticia-123', 'PRIVADO@example.test').location, '/')
+        self.assertEqual(self.client.get('/').location, '/espacos')
+        self.assertEqual(self.client.get('/export/monthly.csv').status_code, 403)
+        self.assertEqual(self.client.get('/transactions').status_code, 403)
+        created = self.client.post('/espacos', data={
+            '_csrf_token': self.csrf('/espacos'), 'name': 'Particular', 'kind': 'PF',
+        })
+        self.assertTrue(created.location.startswith('/w/'))
+        self.assertEqual(self.client.get(created.location).status_code, 200)
+        self.assertEqual(self.client.get(created.location.rstrip('/') + '/transactions').status_code, 200)
+        self.assertEqual(admin.get(created.location).status_code, 404)
+        with admin.session_transaction() as session:
+            token = session['_csrf_token']
+        admin.post(f'/users/{member_id}/shared-access', data={'_csrf_token': token, 'shared_access': '1'})
+        self.assertEqual(self.client.get('/').status_code, 200)
+
+    def test_registration_availability_is_case_insensitive_and_requires_csrf(self):
+        self.assertEqual(self.register().status_code, 201)
+        url = '/register/availability'
+        self.assertEqual(self.client.post(url, data={'field': 'email', 'value': 'ADMIN@example.test'}).status_code, 400)
+        token = self.csrf('/register')
+        for field, value, expected in [
+            ('email', 'ADMIN@example.test', 'in_use'),
+            ('username', ' ADMIN ', 'in_use'),
+            ('email', 'novo@example.test', 'available'),
+            ('username', 'x', 'invalid'),
+        ]:
+            response = self.client.post(url, data={'_csrf_token': token, 'field': field, 'value': value})
+            self.assertEqual(response.json, {'status': expected})
+
+    def test_email_reset_is_expiring_one_time_and_rotates_saved_code(self):
+        old_code = self.code_from(self.register())
+        settings = self.database.with_name('smtp.ini')
+        settings.write_text('[smtp]\nhost = smtp.example.test\nsender = sender@example.test\n', encoding='utf-8')
+        url = '/recover?method=email'
+        token = self.csrf(url)
+        send_form = {'_csrf_token': token, 'action': 'send', 'request_email': 'admin@example.test'}
+        with patch('core.recovery_mail.send_code') as send:
+            self.client.post(url, data=send_form)
+            self.client.post(url, data=send_form)
+            send.assert_called_once()
+            _, recipient, code = send.call_args.args
+            self.assertEqual(recipient, 'admin@example.test')
+        data = {
+            '_csrf_token': token, 'email': recipient, 'recovery_code': code,
+            'password': 'Nova-Senha-Email-123', 'password_confirmation': 'Nova-Senha-Email-123',
+        }
+        with finance.app.app_context():
+            user = finance.get_user_by_email(recipient)
+            self.assertEqual(user['email_reset_hash'], finance.recovery_code_digest(code))
+            finance.execute('UPDATE users SET email_reset_expires = 0 WHERE id = ?', (user['id'],))
+        expired = self.client.post(url, data=data)
+        self.assertIn('código de recuperação inválido', expired.get_data(as_text=True))
+        with finance.app.app_context():
+            finance.execute('UPDATE users SET email_reset_expires = ? WHERE id = ?', (user['email_reset_expires'], user['id']))
+        self.assertNotEqual(self.code_from(self.client.post(url, data=data)), old_code)
+        data['_csrf_token'] = self.csrf(url)
+        self.assertIn('código de recuperação inválido', self.client.post(url, data=data).get_data(as_text=True))
+        self.assertEqual(self.login(data['password'], recipient).location, '/')
 
     def test_legacy_database_gets_a_verified_pre_migration_backup(self):
         self.assertEqual(self.register().status_code, 201)

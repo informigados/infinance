@@ -11,13 +11,13 @@ Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, d
 [![Licença](https://img.shields.io/badge/Licença-MIT-16A34A)](#licenca)
 [![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/infinance)
 
-Versão **1.3.0**. Consulte o [histórico de alterações](CHANGELOG.md).
+Versão **1.4.0**. Consulte o [histórico de alterações](CHANGELOG.md).
 
 ## Painel executivo
 
 ![Painel executivo do INFinance em tema escuro, com indicadores de caixa, receitas, impostos e despesas](.github/assets/infinance-dashboard.png)
 
-*Captura do INFinance 1.3.0 com dados fictícios.*
+*Captura do INFinance 1.4.0 com dados fictícios.*
 
 ## 📚 Sumário
 
@@ -93,7 +93,8 @@ O INFinance foi projetado para centralizar a operação financeira/fiscal de neg
 - Planos de crise por espaço, com cenários de perda, ações registradas e prazo.
 - Carteiras de investimentos com aportes, resgates, taxas, tributos informados e avaliação de mercado.
 - **Controle de DAS** com previsão gerencial, valores apurados, revisões e baixas por competência. A apuração e a emissão oficiais são feitas no PGDAS-D. [Portal do Simples Nacional](https://www8.receita.fazenda.gov.br/SimplesNacional/aplicacoes.aspx?id=13)
-- **Autenticação com RBAC básico** (`admin`, `operator`, `viewer`) e gestão de usuários.
+- **Gestão de usuários** com perfis `admin`, `operator` e `viewer` e autorização independente para a Área compartilhada.
+- **Ajuda integrada** com orientações sobre as abas do sistema e recuperação de acesso.
 - Cadastro com e-mail, nome de usuário e senha própria, aprovação de novos usuários e recuperação offline.
 
 ### Interface e UX
@@ -183,18 +184,24 @@ Aplicação padrão: `http://127.0.0.1:5000`
 
 ### Cadastro e recuperação de senha
 
-1. Em uma instalação nova, abra o INFinance no próprio computador e selecione **Criar conta de administrador**. Informe e-mail, nome de usuário e uma senha de 12 a 128 caracteres. Guarde o código de recuperação exibido e entre com o nome de usuário e a senha escolhidos.
-2. Para adicionar outras pessoas, elas selecionam **Criar conta** na tela de login. O administrador confere a identidade de cada pessoa e libera o acesso em **Usuários → Aprovar conta**. O novo usuário começa como leitor, e o administrador pode ajustar seu perfil na **Área compartilhada**. O acesso aos espaços privados depende das permissões concedidas pelo titular.
-3. Para recuperar o acesso, use **Esqueci minha senha** e informe o e-mail cadastrado e o código de recuperação. A troca encerra as sessões anteriores, invalida o código usado e mostra um novo código para guardar. A recuperação funciona offline. O e-mail identifica a conta e nenhum código é enviado por e-mail.
-4. Quem já tinha uma conta mantém o nome de usuário e a senha atuais. Em **Minha conta**, cadastre o e-mail, confirme a senha atual e gere um código de recuperação. Salvar um novo código invalida o anterior.
+1. Em uma instalação nova, abra o INFinance no computador que o hospeda e selecione **Criar conta de administrador**. Informe e-mail, nome de usuário e uma senha de 12 a 128 caracteres. Guarde o código exibido e entre com o e-mail ou nome de usuário.
+2. O administrador confere os novos cadastros em **Configurações → Usuários**. Ao aprovar, selecione **Permitir** ou **Não permitir** em **Área compartilhada**. As duas opções permitem que a pessoa crie um espaço privado. O titular do espaço pode convidar outras contas aprovadas em **Acessos**.
+3. O administrador inicial mantém o acesso ao espaço padrão, a titularidade dos seus espaços privados e a gestão de usuários. O sistema protege seu nome, perfil, exclusão e acesso à Área compartilhada. Contas já aprovadas conservam o acesso que tinham antes da atualização. Administradores podem revisar permissões em **Usuários**.
+4. Quem já tinha uma conta sem e-mail pode cadastrá-lo em **Minha conta**. Confirme a senha atual e guarde o novo código de recuperação.
 
-Se você perdeu a senha e o código, ou ainda tinha uma conta legada sem código, o responsável com acesso ao arquivo SQLite pode escolher uma nova senha por terminal. Execute o comando na raiz do projeto e use o mesmo diretório de dados da instalação a ser recuperada. A senha é solicitada sem aparecer no terminal.
+Abra **Esqueci minha senha** no login para escolher um método.
 
-```powershell
-python -m flask --app app reset-local-password NOME_DE_USUARIO
-```
+- **Por e-mail.** Solicite um código para o e-mail da conta aprovada quando o SMTP estiver configurado. O código vale por 15 minutos e pode ser usado uma vez.
+- **Com código guardado.** Informe o e-mail cadastrado e o código gerado pelo sistema. Esse método funciona offline.
+- **Redefinição local.** A pessoa que administra o computador precisa ter acesso à pasta de dados. Feche o desktop e execute `INFinance.exe --reset-local-password` no Windows ou o binário `INFinance` com o mesmo argumento no Linux e macOS. Pelo código-fonte, execute `python -m flask --app app reset-local-password NOME_DE_USUARIO` na raiz do projeto, com o mesmo `INFINANCE_DATA_DIR` da instalação. A senha é solicitada de forma oculta.
 
-Para recuperar uma instalação Windows que usa o diretório padrão do desktop, defina antes `$env:INFINANCE_DATA_DIR = Join-Path $env:LOCALAPPDATA 'INFinance'`. Após a recuperação, entre e gere um código em **Minha conta**.
+A redefinição encerra as sessões anteriores. Guarde o novo código exibido após usar e-mail ou código guardado. Após redefinir localmente, entre e gere um código em **Minha conta**.
+
+#### Configurar SMTP
+
+Copie o [modelo de SMTP](smtp.example.ini) para um arquivo `smtp.ini` na mesma pasta de `infinance.db`. Preencha o servidor, a porta, o endereço remetente e as credenciais fornecidas pelo provedor. Use `security = starttls` para STARTTLS ou `security = ssl` para TLS direto. Use uma senha de aplicativo quando o provedor exigir. O sistema lê o arquivo ao abrir a recuperação. Proteja o arquivo real com as permissões do sistema operacional.
+
+Na instalação desktop, a pasta padrão é `%LOCALAPPDATA%\INFinance` no Windows, `~/Library/Application Support/INFinance` no macOS e `${XDG_DATA_HOME:-~/.local/share}/infinance` no Linux. No código-fonte, o padrão é a pasta do projeto. `INFINANCE_DATA_DIR` substitui esses padrões.
 
 <a id="variaveis-de-ambiente"></a>
 ## ⚙️ Variáveis de ambiente 

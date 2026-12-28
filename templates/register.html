@@ -9,10 +9,10 @@
     {% if first_account %}Esta conta administra o INFinance nesta instalação.
     {% else %}Um administrador precisa aprovar seu cadastro para liberar o acesso.{% endif %}
   </p>
-  <form method="post" class="if-form space-y-4">
+  <form method="post" class="if-form space-y-4" data-registration-check="{{ url_for('registration_availability') }}" data-password-match>
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-    {{ field('email', 'E-mail', 'email', 'email', email, maxlength=254) }}
-    {{ field('username', 'Nome de usuário', autocomplete='username', value=username, minlength=3, maxlength=40) }}
+    {{ field('email', 'E-mail', 'email', 'email', email, maxlength=254, feedback=true) }}
+    {{ field('username', 'Nome de usuário', autocomplete='username', value=username, minlength=3, maxlength=40, feedback=true) }}
     {{ new_password_fields() }}
     <button type="submit" class="if-btn if-btn-primary if-btn-block">{{ icon('user-plus') }}<span>Criar conta</span></button>
   </form>

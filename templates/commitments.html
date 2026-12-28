@@ -6,9 +6,11 @@
   <section>
     <h1 class="if-form-title">Compromissos</h1>
     <p class="if-form-subtitle">Acompanhe vencimentos, parcelas mensais e liquidações parciais registrados no espaço.</p>
-    <p class="mb-3"><a class="text-link text-emerald-300 underline" href="{{ url_for('financial_calendar') }}">{{ icon('calendar', 'inline-icon') }} Abrir agenda de vencimentos</a></p>
-    <p class="mb-3"><a class="text-link text-emerald-300 underline" href="{{ url_for('recurrence_list') }}">{{ icon('refresh', 'inline-icon') }} Gerenciar recorrências</a></p>
-    <a class="text-link text-emerald-300 underline" href="{{ url_for('commitments', status='all' if not show_all else 'open', period=period) }}">{{ icon('filter', 'inline-icon') }} {{ 'Mostrar só em aberto' if show_all else 'Incluir compromissos liquidados' }}</a>
+    <nav class="flex flex-wrap gap-2" aria-label="Opções de compromissos">
+      <a class="action-link if-btn if-btn-secondary" href="{{ url_for('financial_calendar') }}">{{ icon('calendar') }}<span>Abrir agenda de vencimentos</span></a>
+      <a class="action-link if-btn if-btn-secondary" href="{{ url_for('recurrence_list') }}">{{ icon('refresh') }}<span>Gerenciar recorrências</span></a>
+      <a class="action-link if-btn if-btn-secondary" href="{{ url_for('commitments', status='all' if not show_all else 'open', period=period) }}">{{ icon('filter') }}<span>{{ 'Mostrar só em aberto' if show_all else 'Incluir compromissos liquidados' }}</span></a>
+    </nav>
     <ul class="grid md:grid-cols-2 gap-3 mt-4">
       {% for item in items %}
       <li class="rounded-xl bg-slate-900 border border-slate-800 p-4">

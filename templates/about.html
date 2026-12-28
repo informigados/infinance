@@ -38,7 +38,7 @@
       {% elif update.state == 'no_release' %}
         {% set tone, glyph, message = 'info', 'info', 'Nenhuma versão estável foi encontrada.' %}
       {% else %}
-        {% set tone, glyph, message = 'warning', 'warning', 'A consulta está indisponível. Confira a conexão e tente novamente.' %}
+        {% set tone, glyph, message = 'warning', 'warning', 'O INFinance não conseguiu consultar o GitHub. Você pode conferir as versões publicadas pelo link abaixo.' %}
       {% endif %}
       <div class="notice notice-{{ tone }}" role="status">{{ icon(glyph) }}<p>{{ message }}</p></div>
     {% endif %}
@@ -49,6 +49,8 @@
       </form>
       {% if update and update.release_url %}
       <a class="action-link if-btn if-btn-secondary" href="{{ update.release_url }}" target="_blank" rel="noopener noreferrer">{{ icon('download') }}<span>Ver versão {{ update.latest_version }}</span></a>
+      {% else %}
+      <a class="action-link if-btn if-btn-secondary" href="https://github.com/informigados/infinance/releases" target="_blank" rel="noopener noreferrer">{{ icon('external') }}<span>Versões no GitHub</span></a>
       {% endif %}
       <a class="action-link text-emerald-300 underline" href="https://github.com/informigados/infinance/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">{{ icon('history') }}<span>Histórico de alterações</span></a>
     </div>
