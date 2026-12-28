@@ -11,6 +11,11 @@ O INFinance executa localmente com Flask, SQLite e, no aplicativo desktop, Qt We
 | Desktop | Testes nativos em Windows x64, Ubuntu 24.04 AMD64 e macOS 15 Intel e Apple Silicon. No Windows, o teste local verificou atalho, controles de janela e preservação da base após desinstalar. |
 | Interface | Navegação por teclado, atalho para conteúdo, menu móvel, temas claro e escuro e verificações no Chromium a partir de 320 px. |
 
+## Validação da versão 1.4.1
+
+- Os 108 testes locais passaram, incluindo os limites de tamanho e a sintaxe do e-mail. A validação mantém os formatos aceitos pelo cadastro, login e recuperação.
+- A auditoria Python consultou a base OSV, que também verifica o identificador da versão de desenvolvimento do Pillow. A auditoria não encontrou vulnerabilidades conhecidas nas dependências resolvidas.
+
 ## Validação da versão 1.4.0
 
 - A suíte de 106 testes inclui login por e-mail, disponibilidade no cadastro, aprovação com e sem Área compartilhada, criação de espaço privado, proteção da conta inicial, expiração e uso único do código enviado por SMTP simulado.

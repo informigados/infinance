@@ -1,10 +1,12 @@
 import hashlib
 import re
 import secrets
+from string import ascii_lowercase, digits
 
 
 USERNAME = re.compile(r'[a-z0-9][a-z0-9._-]{2,39}')
-EMAIL = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)+")
+EMAIL_LOCAL_CHARACTERS = frozenset(ascii_lowercase + digits + "!#$%&'*+/=?^_`{|}~.-")
+EMAIL_DOMAIN_CHARACTERS = frozenset(ascii_lowercase + digits + '-')
 
 
 def normalize_email(value):
@@ -12,10 +14,17 @@ def normalize_email(value):
 
 
 def valid_email(email):
-    local = email.partition('@')[0]
-    return (
-        len(email) <= 254 and 1 <= len(local) <= 64 and not local.startswith('.')
-        and not local.endswith('.') and '..' not in local and EMAIL.fullmatch(email) is not None
+    if len(email) > 254:
+        return False
+    local, separator, domain = email.partition('@')
+    if (not separator or not 1 <= len(local) <= 64 or local.startswith('.')
+            or local.endswith('.') or '..' in local or not EMAIL_LOCAL_CHARACTERS.issuperset(local)):
+        return False
+    labels = domain.split('.')
+    return len(labels) >= 2 and all(
+        label and not label.startswith('-') and not label.endswith('-')
+        and EMAIL_DOMAIN_CHARACTERS.issuperset(label)
+        for label in labels
     )
 
 

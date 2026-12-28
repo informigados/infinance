@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 1.4.1
+
+- A validação de e-mail verifica o comprimento e os caracteres de cada parte sem usar uma expressão regular de custo variável.
+- O Pillow passou a usar uma versão oficial que inclui a correção da CVE-2026-137940.
+- O instalador de Apple Silicon é gerado no runner macOS 26, com alvo de implantação macOS 15.
+
 ## 1.4.0
 
 - Cadastro com consulta de disponibilidade de e-mail e nome de usuário e confirmação de senha durante a digitação. Login aceita e-mail ou nome de usuário.

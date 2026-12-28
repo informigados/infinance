@@ -54,3 +54,7 @@ O INFinance já implementa mecanismos importantes:
 ## Divulgação responsável
 
 A divulgação pública de detalhes técnicos deve ocorrer **somente após** correção validada em ambiente de produção.
+
+## Dependências da versão 1.4.1
+
+O requisito do Pillow aceita o build oficial 13.1.0.dev0 que inclui a correção upstream e a versão estável 13.1.0 assim que estiver disponível no PyPI. O repositório adicional de wheels é exclusivo do Pillow. [Correção no Pillow](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08) · [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)

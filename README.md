@@ -11,13 +11,13 @@ Sistema de controle financeiro pessoal e empresarial, com gestão de receitas, d
 [![Licença](https://img.shields.io/badge/Licença-MIT-16A34A)](#licenca)
 [![DeepWiki](docs/assets/deepwiki.svg)](https://deepwiki.com/informigados/infinance)
 
-Versão **1.4.0**. Consulte o [histórico de alterações](CHANGELOG.md).
+Versão **1.4.1**. Consulte o [histórico de alterações](CHANGELOG.md).
 
 ## Painel executivo
 
 ![Painel executivo do INFinance em tema escuro, com indicadores de caixa, receitas, impostos e despesas](.github/assets/infinance-dashboard.png)
 
-*Captura do INFinance 1.4.0 com dados fictícios.*
+*Painel executivo com dados fictícios.*
 
 ## 📚 Sumário
 
@@ -142,7 +142,7 @@ Dependências Python:
 
 - Flask==3.1.3
 - openpyxl==3.1.5
-- Pillow==13.0.0
+- Pillow 13.1.0, com o build de desenvolvimento oficial 13.1.0.dev0 disponível enquanto a versão estável não chega ao PyPI.
 - reportlab==4.4.10
 - Waitress==3.0.2 e Werkzeug==3.1.9
 
@@ -302,7 +302,7 @@ Saída esperada:
 
 ### Linux e macOS
 
-A matriz [Instaladores desktop](.github/workflows/desktop.yml) testa os pacotes nativos em Windows x64, Ubuntu 24.04 AMD64 e macOS 15 (Intel e Apple Silicon). Uma tag de versão inicia o teste e publica os quatro pacotes e seus checksums somente após a aprovação dos jobs. Os pacotes não têm assinatura comercial nem notarização Apple.
+A matriz [Instaladores desktop](.github/workflows/desktop.yml) testa os pacotes nativos em Windows x64, Ubuntu 24.04 AMD64, macOS 15 Intel e macOS 26 Apple Silicon. O build de Apple Silicon usa macOS 15 como alvo de implantação. Uma tag de versão inicia os testes e publica os quatro pacotes e seus checksums após a aprovação dos jobs. Os pacotes não têm assinatura comercial nem notarização Apple.
 
 ### Dados, atualização e reversão
 
